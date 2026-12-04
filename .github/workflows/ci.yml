@@ -30,6 +30,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
           python -m pip check
+      - name: Compile every module
+        # flake8 and black only build an AST, so compile-stage errors such as
+        # "async with outside async function" pass both checks untouched.
+        run: python -m compileall -q app tests
       - name: Lint
         run: python -m flake8 app tests --count --max-complexity=10 --max-line-length=120 --statistics
       - name: Check formatting

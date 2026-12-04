@@ -1,8 +1,8 @@
 """Payment service - SQLAlchemy version."""
 
 import logging
-import secrets
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 from sqlalchemy import select
@@ -17,6 +17,9 @@ from app.core.exceptions import (
     PaymentExpiredError,
     PaymentError,
 )
+from app.payments.addresses import DepositAddressError, derive_deposit_address
+from app.payments.tokens import UnknownTokenError, get_token_spec
+from app.payments.verifier import PaymentVerifier
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +27,10 @@ logger = logging.getLogger(__name__)
 class PaymentService:
     """Handles crypto payment invoicing and verification."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, verifier: Optional[PaymentVerifier] = None):
         self.db = db
         self.settings = get_settings()
+        self.verifier = verifier if verifier is not None else PaymentVerifier()
 
     async def create_invoice(
         self,
@@ -36,10 +40,18 @@ class PaymentService:
         network: Network,
     ) -> PaymentModel:
         """Create a payment invoice."""
-        settings = get_settings()
-        expiry = datetime.utcnow() + timedelta(minutes=settings.payment.invoice_expiry_minutes)
+        network = Network(network)
+        try:
+            get_token_spec(network, token)
+        except UnknownTokenError as exc:
+            raise PaymentError(str(exc)) from exc
 
-        address = self._generate_crypto_address(network)
+        expiry = datetime.utcnow() + timedelta(minutes=self.settings.payment.invoice_expiry_minutes)
+        address_index = await self._next_deposit_index(user_id)
+        try:
+            deposit = derive_deposit_address(self.settings.payment.deposit_mnemonic, address_index)
+        except DepositAddressError as exc:
+            raise PaymentError(str(exc)) from exc
 
         payment = PaymentModel(
             user_id=user_id,
@@ -47,7 +59,8 @@ class PaymentService:
             token=token,
             network=network,
             status=PaymentStatus.PENDING,
-            invoice_address=address,
+            invoice_address=deposit.address,
+            address_index=deposit.index,
             expires_at=expiry,
         )
         self.db.add(payment)
@@ -68,7 +81,10 @@ class PaymentService:
         network: Network,
     ) -> PaymentModel:
         """Verify a payment transaction."""
-        payment = await self._get_payment_by_user(user_id)
+        network = Network(network)
+        payment = await self._get_payment_by_user(user_id) or await self._get_credited_payment(
+            user_id, transaction_hash
+        )
         if not payment:
             raise NotFoundError("Payment")
 
@@ -80,14 +96,33 @@ class PaymentService:
             await self.db.commit()
             raise PaymentExpiredError()
 
-        if transaction_hash != payment.transaction_hash:
+        if payment.transaction_hash and payment.transaction_hash != transaction_hash:
             raise PaymentError("Transaction hash mismatch")
 
-        if expected_amount != payment.amount:
+        if not self._amounts_equal(expected_amount, payment.amount):
             raise InsufficientPaymentError()
+
+        if payment.transaction_hash == transaction_hash:
+            return payment
+
+        if await self._transaction_already_used(transaction_hash, payment.id):
+            raise PaymentError("Transaction already credited to another payment")
+
+        # The invoice row, not the caller, decides what a correct payment looks like:
+        # trusting expected_amount here would let a payer underpay and still get PAID.
+        outcome = await self.verifier.evaluate_transaction(
+            tx_hash=transaction_hash,
+            network=payment.network,
+            expected_amount=payment.amount,
+            expected_token=payment.token,
+            payment_address=payment.invoice_address,
+        )
+        if not outcome.verified:
+            raise PaymentError(f"Payment not confirmed on-chain: {outcome.reason}")
 
         payment.status = PaymentStatus.PAID
         payment.transaction_hash = transaction_hash
+        payment.confirmations = outcome.confirmations
         await self.db.commit()
         await self.db.refresh(payment)
 
@@ -124,16 +159,63 @@ class PaymentService:
         return result.scalar_one_or_none()
 
     async def _get_payment_by_user(self, user_id: int) -> Optional[PaymentModel]:
-        """Internal method to get pending payment for user."""
+        """Internal method to get the newest pending payment for user."""
         result = await self.db.execute(
             select(PaymentModel)
             .where(PaymentModel.user_id == user_id)
             .where(PaymentModel.status == PaymentStatus.PENDING)
+            .order_by(PaymentModel.created_at.desc(), PaymentModel.id.desc())
+            .limit(1)
         )
         return result.scalar_one_or_none()
 
-    def _generate_crypto_address(self, network: Network) -> str:
-        """Generate a unique payment address."""
-        prefix = network.value[:3]
-        random_part = secrets.token_hex(20)
-        return f"0x{prefix}{random_part}"
+    async def _get_credited_payment(
+        self, user_id: int, transaction_hash: str
+    ) -> Optional[PaymentModel]:
+        """The invoice this hash already paid, so a repeat submission says PAID."""
+        result = await self.db.execute(
+            select(PaymentModel)
+            .where(PaymentModel.user_id == user_id)
+            .where(PaymentModel.transaction_hash == transaction_hash)
+            .where(PaymentModel.status != PaymentStatus.PENDING)
+            .order_by(PaymentModel.created_at.desc(), PaymentModel.id.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    async def _transaction_already_used(self, transaction_hash: str, payment_id: Optional[int]):
+        """Guard against one transaction crediting two invoices."""
+        stmt = select(PaymentModel.id).where(PaymentModel.transaction_hash == transaction_hash)
+        if payment_id is not None:
+            stmt = stmt.where(PaymentModel.id != payment_id)
+        result = await self.db.execute(stmt.limit(1))
+        return result.first() is not None
+
+    async def _next_deposit_index(self, user_id: int) -> int:
+        """Reuse the user's established deposit address, otherwise take the free index."""
+        result = await self.db.execute(
+            select(PaymentModel.address_index)
+            .where(PaymentModel.user_id == user_id)
+            .where(PaymentModel.address_index.is_not(None))
+            .order_by(PaymentModel.created_at.desc(), PaymentModel.id.desc())
+            .limit(1)
+        )
+        reused = result.scalar_one_or_none()
+        if reused is not None:
+            return reused
+
+        result = await self.db.execute(
+            select(PaymentModel.address_index).order_by(PaymentModel.address_index.desc()).limit(1)
+        )
+        highest = result.scalar_one_or_none()
+        if highest is None:
+            return self.settings.payment.deposit_start_index
+        return highest + 1
+
+    @staticmethod
+    def _amounts_equal(left: str, right: str) -> bool:
+        """Compare invoice amounts without string formatting side effects."""
+        try:
+            return Decimal(str(left)) == Decimal(str(right))
+        except (InvalidOperation, ValueError):
+            return False

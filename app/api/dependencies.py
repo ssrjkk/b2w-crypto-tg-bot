@@ -60,135 +60,26 @@ class Database:
             await self._conn.commit()
 
     async def _create_tables(self) -> None:
-        """Create database tables."""
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                telegram_id INTEGER UNIQUE,
-                username TEXT,
-                first_name TEXT,
-                last_name TEXT,
-                is_active INTEGER DEFAULT 1,
-                is_admin INTEGER DEFAULT 0,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
+        """Create the schema from the SQLAlchemy models, which are the only source of it.
 
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS subscriptions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                plan_name TEXT,
-                status TEXT,
-                start_date TEXT,
-                expiry_date TEXT,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
+        This class used to carry its own `CREATE TABLE` text and the copies had already
+        diverged: it wrote `dashboard_events.metadata` where the model reads
+        `event_metadata`, so every dashboard event failed on the entry point that
+        initializes here, and `risk_limits` was missing altogether.
+        """
+        from sqlalchemy.ext.asyncio import create_async_engine
 
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS payments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                amount TEXT,
-                token TEXT,
-                network TEXT,
-                status TEXT,
-                invoice_address TEXT,
-                transaction_hash TEXT,
-                confirmations INTEGER DEFAULT 0,
-                expires_at TEXT,
-                created_at TEXT,
-                updated_at TEXT
-            )
-        """)
+        from app.models.base import Base
 
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS trades (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                dex TEXT,
-                network TEXT,
-                from_token TEXT,
-                to_token TEXT,
-                amount TEXT,
-                side TEXT,
-                order_type TEXT,
-                status TEXT,
-                risk_decision TEXT,
-                transaction_hash TEXT,
-                executed_price TEXT,
-                error_message TEXT,
-                created_at TEXT,
-                updated_at TEXT,
-                completed_at TEXT
-            )
-        """)
-
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS action_queue (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                action_type TEXT,
-                status TEXT,
-                payload TEXT,
-                risk_decision TEXT,
-                result TEXT,
-                error_message TEXT,
-                created_at TEXT,
-                started_at TEXT,
-                completed_at TEXT,
-                updated_at TEXT
-            )
-        """)
-
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS airdrop_campaigns (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT,
-                protocol TEXT,
-                description TEXT,
-                eligibility_rules TEXT,
-                status TEXT,
-                estimated_amount TEXT,
-                start_date TEXT,
-                end_date TEXT,
-                created_at TEXT
-            )
-        """)
-
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS airdrop_progress (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                campaign_id INTEGER,
-                status TEXT,
-                progress_percent REAL,
-                tasks_completed INTEGER,
-                tasks_total INTEGER,
-                last_checked_at TEXT,
-                created_at TEXT
-            )
-        """)
-
-        await self._conn.execute("""
-            CREATE TABLE IF NOT EXISTS dashboard_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                action_type TEXT,
-                status TEXT,
-                risk_decision TEXT,
-                description TEXT,
-                reason TEXT,
-                result TEXT,
-                metadata TEXT,
-                created_at TEXT
-            )
-        """)
-
-        await self._conn.commit()
+        url = self.path
+        if not url.startswith("postgresql"):
+            url = f"sqlite+aiosqlite:///{url}"
+        engine = create_async_engine(url)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+        finally:
+            await engine.dispose()
 
 
 _db_instance: Optional[Database] = None

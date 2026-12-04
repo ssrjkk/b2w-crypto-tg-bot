@@ -84,6 +84,7 @@ class PaymentModel(Base):
     network = Column(SQLEnum(Network), nullable=False)
     status = Column(SQLEnum(PaymentStatus), default=PaymentStatus.PENDING)
     invoice_address = Column(String(200))
+    address_index = Column(Integer)
     transaction_hash = Column(String(200))
     confirmations = Column(Integer, default=0)
     expires_at = Column(DateTime, nullable=False)

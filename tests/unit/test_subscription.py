@@ -1,110 +1,183 @@
-"""Unit tests for SubscriptionService.
+"""Subscription lifecycle against a real SQLite database.
 
-Заглушка повторяет реальный интерфейс сервиса: он ходит в AsyncSession
-(`db.execute(...).scalar_one_or_none()`, `db.add`, `db.commit`, `db.refresh`),
-поэтому мокается именно он, а не `fetchone` из raw-SQL версии."""
+Rows are written by one session and read back by another, so a missing commit, a
+wrong status filter or a query that matches several rows shows up here instead of
+being hidden by a scripted return value.
+"""
 
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import pytest_asyncio
+from sqlalchemy import func, select
 
 from app.core.exceptions import NotFoundError, SubscriptionError
 from app.models.base import SubscriptionModel, SubscriptionStatus
 from app.services.subscription_service import SubscriptionService
 
 
-def _row(**kwargs) -> SubscriptionModel:
+async def _reload(real_db, subscription_id: int) -> SubscriptionModel:
+    async with real_db() as probe:
+        result = await probe.execute(
+            select(SubscriptionModel).where(SubscriptionModel.id == subscription_id)
+        )
+        return result.scalar_one()
+
+
+async def _count(real_db) -> int:
+    async with real_db() as probe:
+        result = await probe.execute(select(func.count(SubscriptionModel.id)))
+        return result.scalar()
+
+
+async def _seed(real_db, **overrides) -> SubscriptionModel:
     row = SubscriptionModel(
         user_id=1,
         plan_name="premium",
-        status=SubscriptionStatus.INACTIVE,
+        status=SubscriptionStatus.ACTIVE,
         start_date=datetime.utcnow(),
         expiry_date=datetime.utcnow() + timedelta(days=30),
     )
-    for key, value in kwargs.items():
+    for key, value in overrides.items():
         setattr(row, key, value)
+    async with real_db() as writer:
+        writer.add(row)
+        await writer.commit()
+        await writer.refresh(row)
     return row
 
 
-def _session(*results):
-    db = MagicMock()
-    db.add = MagicMock()
-    db.commit = AsyncMock()
-    db.refresh = AsyncMock()
-    responses = [
-        MagicMock(scalar_one_or_none=MagicMock(return_value=next_result)) for next_result in results
-    ]
-    db.execute = AsyncMock(side_effect=responses)
-    return db
+@pytest_asyncio.fixture
+async def service(db):
+    return SubscriptionService(db)
 
 
-class TestSubscriptionService:
+class TestCreateSubscription:
     @pytest.mark.asyncio
-    async def test_create_subscription_success(self):
-        db = _session(None)
-        service = SubscriptionService(db)
+    async def test_persists_a_pending_subscription(self, service, real_db):
+        created = await service.create_subscription(user_id=7, duration_days=14)
 
-        sub = await service.create_subscription(user_id=1, plan_name="premium", duration_days=30)
-
-        assert sub.user_id == 1
-        assert sub.plan_name == "premium"
-        assert sub.status == SubscriptionStatus.PENDING
-        db.add.assert_called_once_with(sub)
-        db.commit.assert_awaited_once()
-        db.refresh.assert_awaited_once_with(sub)
+        stored = await _reload(real_db, created.id)
+        assert stored.user_id == 7
+        assert stored.status == SubscriptionStatus.PENDING
+        assert 13 <= (stored.expiry_date - stored.start_date).days <= 14
 
     @pytest.mark.asyncio
-    async def test_create_subscription_already_active(self):
-        db = _session(_row(status=SubscriptionStatus.ACTIVE))
-        service = SubscriptionService(db)
+    async def test_refuses_to_stack_on_an_active_row(self, service, real_db):
+        await _seed(real_db, user_id=7, status=SubscriptionStatus.ACTIVE)
 
-        with pytest.raises(SubscriptionError):
-            await service.create_subscription(user_id=1)
+        with pytest.raises(SubscriptionError, match="already has active"):
+            await service.create_subscription(user_id=7)
 
-        db.add.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_activate_subscription_success(self):
-        db = _session(_row(status=SubscriptionStatus.PENDING))
-        service = SubscriptionService(db)
-
-        sub = await service.activate_subscription(1)
-
-        assert sub.status == SubscriptionStatus.ACTIVE
-        db.commit.assert_awaited_once()
+        assert await _count(real_db) == 1
 
     @pytest.mark.asyncio
-    async def test_activate_missing_subscription(self):
-        service = SubscriptionService(_session(None))
-
-        with pytest.raises(NotFoundError):
-            await service.activate_subscription(99)
-
-    @pytest.mark.asyncio
-    async def test_check_access_active_subscription(self):
-        row = _row(
-            status=SubscriptionStatus.ACTIVE, expiry_date=datetime.utcnow() + timedelta(days=5)
+    async def test_renewal_works_once_access_flipped_the_stale_row(self, service, real_db):
+        row = await _seed(
+            real_db,
+            user_id=7,
+            expiry_date=datetime.utcnow() - timedelta(days=1),
         )
-        service = SubscriptionService(_session(row))
+
+        assert await service.check_access(7) is False
+        assert (await _reload(real_db, row.id)).status == SubscriptionStatus.EXPIRED
+
+        created = await service.create_subscription(user_id=7)
+        assert created.status == SubscriptionStatus.PENDING
+
+
+class TestActivateSubscription:
+    @pytest.mark.asyncio
+    async def test_pending_becomes_active_in_the_database(self, service, real_db):
+        row = await _seed(real_db, status=SubscriptionStatus.PENDING)
+
+        await service.activate_subscription(row.id)
+
+        assert (await _reload(real_db, row.id)).status == SubscriptionStatus.ACTIVE
+
+    @pytest.mark.asyncio
+    async def test_active_cannot_be_activated_again(self, service, real_db):
+        row = await _seed(real_db, status=SubscriptionStatus.ACTIVE)
+
+        with pytest.raises(SubscriptionError, match="Cannot activate"):
+            await service.activate_subscription(row.id)
+
+        assert (await _reload(real_db, row.id)).status == SubscriptionStatus.ACTIVE
+
+    @pytest.mark.asyncio
+    async def test_missing_subscription_raises(self, service):
+        with pytest.raises(NotFoundError):
+            await service.activate_subscription(4242)
+
+
+class TestAccess:
+    @pytest.mark.asyncio
+    async def test_active_unexpired_subscription_grants_access(self, service, real_db):
+        await _seed(real_db, status=SubscriptionStatus.ACTIVE)
 
         assert await service.check_access(1) is True
 
     @pytest.mark.asyncio
-    async def test_check_access_expired_subscription(self):
-        row = _row(
+    async def test_pending_subscription_does_not_grant_access(self, service, real_db):
+        await _seed(real_db, status=SubscriptionStatus.PENDING)
+
+        assert await service.check_access(1) is False
+
+    @pytest.mark.asyncio
+    async def test_no_subscription_does_not_grant_access(self, service):
+        assert await service.check_access(1) is False
+
+    @pytest.mark.asyncio
+    async def test_expired_access_is_written_back_as_expired(self, service, real_db):
+        row = await _seed(
+            real_db,
             status=SubscriptionStatus.ACTIVE,
             expiry_date=datetime.utcnow() - timedelta(days=1),
         )
-        db = _session(row)
-        service = SubscriptionService(db)
 
         assert await service.check_access(1) is False
-        assert row.status == SubscriptionStatus.EXPIRED
-        db.commit.assert_awaited_once()
+
+        assert (await _reload(real_db, row.id)).status == SubscriptionStatus.EXPIRED
 
     @pytest.mark.asyncio
-    async def test_check_access_no_subscription(self):
-        service = SubscriptionService(_session(None))
+    async def test_another_users_subscription_is_not_readable(self, service, real_db):
+        await _seed(real_db, user_id=2, status=SubscriptionStatus.ACTIVE)
 
         assert await service.check_access(1) is False
+        assert await service.get_user_subscription(2) is not None
+
+    @pytest.mark.asyncio
+    async def test_two_active_rows_do_not_raise(self, service, real_db):
+        """Access checks run over every ACTIVE row; a second one used to blow up."""
+        older = await _seed(
+            real_db,
+            plan_name="premium",
+            status=SubscriptionStatus.ACTIVE,
+            created_at=datetime.utcnow() - timedelta(hours=2),
+        )
+        newer = await _seed(
+            real_db,
+            plan_name="pro",
+            status=SubscriptionStatus.ACTIVE,
+            created_at=datetime.utcnow() - timedelta(hours=1),
+        )
+
+        current = await service.get_user_subscription(1)
+
+        assert current.id == newer.id
+        assert current.id != older.id
+
+
+class TestExpireSubscription:
+    @pytest.mark.asyncio
+    async def test_active_becomes_expired_in_the_database(self, service, real_db):
+        row = await _seed(real_db, status=SubscriptionStatus.ACTIVE)
+
+        await service.expire_subscription(row.id)
+
+        assert (await _reload(real_db, row.id)).status == SubscriptionStatus.EXPIRED
+
+    @pytest.mark.asyncio
+    async def test_missing_subscription_raises(self, service):
+        with pytest.raises(NotFoundError):
+            await service.expire_subscription(4242)

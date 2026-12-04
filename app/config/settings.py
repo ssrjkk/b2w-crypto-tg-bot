@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import BaseSettings
 
 
@@ -23,12 +23,29 @@ class TelegramSettings(BaseSettings):
     admin_ids: list[int] = Field(default_factory=list)
 
 
+class PaymentTokenSettings(BaseModel):
+    contract: str
+    decimals: int = Field(ge=0, le=36)
+
+
 class PaymentSettings(BaseSettings):
     rpc_url_eth: str = Field(default="", validation_alias="RPC_URL_ETH")
     rpc_url_arbitrum: str = Field(default="", validation_alias="RPC_URL_ARBITRUM")
     rpc_url_optimism: str = Field(default="", validation_alias="RPC_URL_OPTIMISM")
     invoice_expiry_minutes: int = 30
     confirmations_required: int = 12
+    deposit_mnemonic: str = Field(default="", validation_alias="DEPOSIT_MNEMONIC")
+    deposit_start_index: int = 0
+    # Empty means "native coin only". JSON dict keyed by "<network>/<symbol>",
+    # e.g. PAYMENT__TOKENS='{"arbitrum/usdt":{"contract":"0x..","decimals":6}}'.
+    # Contract and decimals are operator-supplied on purpose: guessing either one
+    # silently mis-verifies a payment, so an unlisted token is refused instead.
+    tokens: dict[str, PaymentTokenSettings] = Field(default_factory=dict)
+
+
+class JwtSettings(BaseSettings):
+    secret: str = Field(default="", validation_alias="JWT_SECRET")
+    access_token_expire_minutes: int = 60 * 24 * 7
 
 
 class TradingSettings(BaseSettings):
@@ -69,6 +86,7 @@ class Settings(BaseSettings):
 
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     telegram: TelegramSettings = Field(default_factory=TelegramSettings)
+    jwt: JwtSettings = Field(default_factory=JwtSettings)
     payment: PaymentSettings = Field(default_factory=PaymentSettings)
     trading: TradingSettings = Field(default_factory=TradingSettings)
     airdrop: AirdropSettings = Field(default_factory=AirdropSettings)

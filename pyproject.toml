@@ -5,6 +5,7 @@ description = "Telegram Crypto Access & Trading Platform"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.109.0",
+    "opentelemetry-api<1.46.0",  # fastapi 0.165 passes positional args to get_logger
     "aiogram>=3.4.0",
     "httpx>=0.26.0",
     "pydantic>=2.5.0",
@@ -15,6 +16,7 @@ dependencies = [
     "alembic>=1.13.0",
     "web3>=6.20.0",
     "eth-account>=0.9.0",
+    "eth-utils>=6.0.0",
     "redis>=5.0.0",
     "celery>=5.3.0",
     "python-telegram-keyboard-encoder>=2.0.0",
@@ -59,3 +61,6 @@ disallow_untyped_defs = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# A stalled socket must fail the run, not consume the whole job: the WebSocket
+# handshake test hangs forever if `accept()` is dropped again.
+timeout = 120

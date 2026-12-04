@@ -16,6 +16,7 @@ class Payment(BaseModel):
     network: Network
     status: PaymentStatus = PaymentStatus.PENDING
     invoice_address: str = ""
+    address_index: Optional[int] = None
     transaction_hash: Optional[str] = None
     confirmations: int = 0
     expires_at: datetime

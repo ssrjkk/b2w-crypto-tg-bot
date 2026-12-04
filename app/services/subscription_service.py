@@ -108,10 +108,16 @@ class SubscriptionService:
         return result.scalar_one_or_none()
 
     async def _get_active_subscription(self, user_id: int) -> Optional[SubscriptionModel]:
-        """Internal method to get active subscription for user."""
+        """Internal method to get active subscription for user.
+
+        Ordered and limited rather than `scalar_one_or_none` over every ACTIVE row:
+        a second active row is a data condition, not a reason to fail a request.
+        """
         result = await self.db.execute(
             select(SubscriptionModel)
             .where(SubscriptionModel.user_id == user_id)
             .where(SubscriptionModel.status == SubscriptionStatus.ACTIVE)
+            .order_by(SubscriptionModel.created_at.desc(), SubscriptionModel.id.desc())
+            .limit(1)
         )
         return result.scalar_one_or_none()

@@ -18,6 +18,7 @@ celery_app = Celery(
         "app.tasks.payment_tasks",
         "app.tasks.airdrop_tasks",
         "app.tasks.risk_tasks",
+        "app.tasks.dashboard_tasks",
     ],
 )
 
@@ -41,11 +42,13 @@ celery_app.conf.beat_schedule = {
     },
     "update-airdrop-progress": {
         "task": "app.tasks.airdrop_tasks.update_airdrop_progress",
-        "schedule": crontab(hour="*/6"),
+        "schedule": crontab(minute=0, hour="*/6"),
     },
     "check-risk-limits": {
         "task": "app.tasks.risk_tasks.check_daily_loss_limits",
-        "schedule": crontab(hour="*"),
+        # crontab defaults every field to "*", so crontab(hour="*") meant
+        # "every minute of every hour".
+        "schedule": crontab(minute=0),
     },
     "cleanup-old-events": {
         "task": "app.tasks.dashboard_tasks.cleanup_old_events",

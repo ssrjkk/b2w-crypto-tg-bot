@@ -31,7 +31,8 @@ class ConnectionManager:
         Роль назначается сервером: в админский канал socket попадает только когда
         is_admin=True, а не когда user_id не пришёл — иначе анонимный клиент получал
         доступ к админской рассылке, просто ничего не отправив."""
-        await websocket.accept()
+        if websocket.client_state == WebSocketState.CONNECTING:
+            await websocket.accept()
 
         if user_id:
             if user_id not in self._connections:
@@ -184,6 +185,9 @@ async def _handle_frame(websocket: WebSocket, session: _Session, data: str) -> N
 async def websocket_endpoint(websocket: WebSocket):
     """WebSocket endpoint for real-time updates."""
     session = _Session()
+    # Accepted before the first frame: a client that pings before authenticating used to
+    # sit in a handshake the server never completed.
+    await websocket.accept()
 
     try:
         while True:

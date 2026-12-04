@@ -54,3 +54,13 @@ def test_unhandled_error_answers_with_json_contract(monkeypatch):
     response = client.get("/api/subscription/status/1")
     assert response.status_code == 500
     assert response.json() == ERROR_CONTRACT
+
+
+def test_successful_request_answers_json(monkeypatch):
+    """A healthy request must survive too: fastapi 0.165 and opentelemetry-api
+    >=1.46 turned every route, /health included, into an empty 500."""
+    _clear_db_env(monkeypatch)
+    client = TestClient(create_app(), raise_server_exceptions=False)
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert response.json()["status"] == "alive"

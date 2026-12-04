@@ -3,7 +3,10 @@
 import pytest
 from datetime import datetime, timedelta
 
+import app.auth.jwt as jwt_module
 from app.auth.jwt import AuthService
+
+TEST_SECRET = "unit-test-signing-secret-not-used-Anywhere"
 
 
 class TestAuthService:
@@ -11,7 +14,7 @@ class TestAuthService:
 
     @pytest.fixture
     def auth_service(self):
-        return AuthService()
+        return AuthService(secret=TEST_SECRET)
 
     def test_create_access_token(self, auth_service):
         """Test token creation."""
@@ -72,12 +75,69 @@ class TestAuthService:
         assert token_data is not None
         assert token_data.user_id == 123
 
-    def test_create_token_from_telegram(self):
+    def test_create_token_from_telegram(self, monkeypatch):
         """Test token creation from Telegram initData."""
-        from app.auth.jwt import create_token_from_telegram
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", TEST_SECRET)
 
         init_data = "user=%7B%22id%22%3A123456%2C%22username%22%3A%22testuser%22%7D"
 
-        token = create_token_from_telegram(init_data)
+        token = jwt_module.create_token_from_telegram(init_data)
 
         assert token.access_token is not None
+
+
+class TestSecretSourcing:
+    """The signing key comes from JWT_SECRET and from nothing else."""
+
+    def test_missing_secret_fails_fast(self, monkeypatch):
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", "")
+
+        with pytest.raises(RuntimeError, match="JWT_SECRET"):
+            AuthService()
+
+    def test_bot_token_is_not_a_substitute_when_secret_is_missing(self, monkeypatch):
+        """The bug this replaces: an unset JWT_SECRET silently signed with the bot token."""
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", "")
+        monkeypatch.setattr(jwt_module.settings.telegram, "bot_token", "123456:BOT-TOKEN")
+
+        with pytest.raises(RuntimeError, match="JWT_SECRET"):
+            AuthService()
+
+    def test_bot_token_is_never_the_signing_key(self, monkeypatch):
+        """Anyone who can message the bot knows its token, so it cannot sign sessions."""
+        import jwt
+
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", TEST_SECRET)
+        monkeypatch.setattr(jwt_module.settings.telegram, "bot_token", "123456:BOT-TOKEN")
+
+        service = AuthService()
+        forged = jwt.encode(
+            {"user_id": 1, "telegram_id": 1, "username": "attacker"},
+            "123456:BOT-TOKEN",
+            algorithm="HS256",
+        )
+
+        with pytest.raises(Exception):
+            service.verify_token(forged)
+
+    def test_well_known_dev_secret_is_rejected(self, monkeypatch):
+        import jwt
+
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", TEST_SECRET)
+        service = AuthService()
+
+        forged = jwt.encode(
+            {"user_id": 1, "telegram_id": 1, "username": "attacker"},
+            "dev-secret-key",
+            algorithm="HS256",
+        )
+
+        with pytest.raises(Exception):
+            service.verify_token(forged)
+
+    def test_service_without_argument_uses_configured_secret(self, monkeypatch):
+        monkeypatch.setattr(jwt_module.settings.jwt, "secret", TEST_SECRET)
+
+        service = AuthService()
+
+        assert service.secret_key == TEST_SECRET
