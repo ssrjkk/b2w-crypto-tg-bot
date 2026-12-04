@@ -79,6 +79,19 @@ RPC_URL_ETH=https://your-eth-rpc
 RPC_URL_ARBITRUM=https://your-arbitrum-rpc
 RPC_URL_OPTIMISM=https://your-optimism-rpc
 
+# Payments
+# BIP-44 master key for deposit addresses (m/44'/60'/0'/0/<index>). Without it
+# invoice creation fails instead of handing out an address nobody controls.
+DEPOSIT_MNEMONIC=twelve words from your own key
+PAYMENT__CONFIRMATIONS_REQUIRED=12
+# ERC-20 payments only. Tokens absent from this map cannot be accepted at all:
+# contract address and decimals are never guessed.
+PAYMENT__TOKENS={"arbitrum/usdc":{"contract":"0x...","decimals":6}}
+
+# Auth
+# Required. Signing with the Telegram bot token let anyone mint a valid session.
+JWT_SECRET=long-random-value
+
 # Celery
 CELERY_BROKER_URL=redis://localhost:6379/0
 CELERY_RESULT_BACKEND=redis://localhost:6379/1
@@ -114,6 +127,11 @@ celery -A app.celery_config beat --loglevel=info
 ```bash
 pytest tests/ -v --cov=app
 ```
+
+The suite has no mocks: payments are verified against a JSON-RPC server started on
+127.0.0.1, rows are committed to a file-backed SQLite database and read back through a
+second connection. It needs no network, no Redis and no Postgres, and `pytest-socket`
+keeps it that way in CI.
 
 ## API Endpoints
 
@@ -166,7 +184,7 @@ pytest tests/ -v --cov=app
 
 ### Docker Compose
 
-Полный рабочий файл — `docker-compose.yml` в корне репозитория: api, celery-worker, celery-beat, nginx, postgres:15-alpine, redis. Переменные окружения задаются через `.env` (`DATABASE__PATH`, `REDIS_URL`, `TELEGRAM_BOT_TOKEN`, `RPC_URL_*`, `SENTRY_DSN`; значения по умолчанию — внутри compose).
+Полный рабочий файл — `docker-compose.yml` в корне репозитория: api, celery-worker, celery-beat, nginx, postgres:15-alpine, redis. Переменные окружения задаются через `.env` (`DATABASE__PATH`, `REDIS_URL`, `TELEGRAM_BOT_TOKEN`, `RPC_URL_*`, `JWT_SECRET`, `DEPOSIT_MNEMONIC`, `PAYMENT__TOKENS`, `SENTRY_DSN`; значения по умолчанию — внутри compose).
 
 ### Security Checklist
 
@@ -187,7 +205,8 @@ pytest tests/ -v --cov=app
 4. All actions logged with full audit trail
 5. PostgreSQL for production, SQLite for development
 6. Demo DEX adapters (not connected to real DEXs)
-7. No real wallet integration - uses mock addresses
+7. Deposit addresses are BIP-44-derived from `DEPOSIT_MNEMONIC` (`m/44'/60'/0'/0/<index>`),
+   so the platform can spend what arrives; outbound withdrawals are not implemented
 
 ## Development
 

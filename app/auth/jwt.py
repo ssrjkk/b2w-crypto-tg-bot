@@ -33,9 +33,15 @@ class Token(BaseModel):
 class AuthService:
     """JWT authentication service."""
 
-    def __init__(self):
-        self.secret_key = settings.telegram.bot_token or "dev-secret-key"
-        self.access_token_expire_minutes = 60 * 24 * 7
+    def __init__(self, secret: Optional[str] = None):
+        resolved = secret or settings.jwt.secret
+        if not resolved:
+            raise RuntimeError(
+                "JWT_SECRET is not configured. The Telegram bot token is public to anyone who "
+                "can message the bot, so signing with it lets any user mint their own session."
+            )
+        self.secret_key = resolved
+        self.access_token_expire_minutes = settings.jwt.access_token_expire_minutes
 
     def create_access_token(
         self, user_id: int, telegram_id: int, username: Optional[str] = None
@@ -175,6 +181,3 @@ def create_token_from_telegram(init_data: str) -> Token:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid initData",
         )
-
-
-auth_service = AuthService()

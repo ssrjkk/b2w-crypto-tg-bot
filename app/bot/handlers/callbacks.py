@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery
 from app.bot.keyboards import (
     get_main_keyboard,
 )
+from app.core.enums import Network
 
 logger = logging.getLogger(__name__)
 
@@ -75,13 +76,13 @@ async def cb_subscribe_token(callback: CallbackQuery) -> None:
             user_id=user_id,
             amount="0.01",
             token=token,
-            network="arbitrum",
+            network=Network.ARBITRUM,
         )
 
         text = "💳 *Payment Invoice*\n\n"
         text += f"Amount: {invoice.amount} {invoice.token}\n"
         text += f"Network: {invoice.network.value}\n"
-        text += f"Address: `{invoice.address}`\n\n"
+        text += f"Address: `{invoice.invoice_address}`\n\n"
         text += f"Expires: {invoice.expires_at.strftime('%H:%M')}\n\n"
         text += "Please send the exact amount to the address above."
 

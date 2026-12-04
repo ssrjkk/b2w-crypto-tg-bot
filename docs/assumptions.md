@@ -13,9 +13,11 @@
    - Manual activation after on-chain confirmation
 
 3. **Demo Adapters**
-   - DEX adapters are mock implementations for demonstration
-   - Real integration would require wallet connection
-   - API endpoints exist but don't connect to real DEXs
+   - Adapters issue real HTTP calls to the venue endpoints, but no funds move: the
+     GMX order request carries no signing account, and the Uniswap adapter records a
+     fabricated transaction hash instead of a broadcast result
+   - Real integration would require wallet connection and signature handling
+   - Positions and PnL are read from the platform database, not from chain state
 
 4. **Database**
    - SQLite for local demonstration
@@ -24,14 +26,18 @@
 
 5. **Security**
    - Telegram user identity for authentication
-   - No private keys stored (demo mode)
+   - Signing keys for user wallets are never stored; the only key material is the
+     operator-supplied `DEPOSIT_MNEMONIC` in the environment, and the database keeps
+     the derived address index rather than the key
    - Risk limits enforced on all trades
 
 ## Current Limitations
 
 1. **Payment Verification**
-   - On-chain verification is mocked
-   - Real implementation would poll RPC for confirmations
+   - `PaymentVerifier` polls the configured RPC for the receipt, the value or the
+     ERC-20 `Transfer` log, and counts confirmations from block height
+   - An invoice is credited only for the amount, token and address it itself issued
+   - Without `PAYMENT__RPC_URL_*` for the network, no invoice for that network is created
 
 2. **Trading**
    - Only quote-to-trade flow implemented

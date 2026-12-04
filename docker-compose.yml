@@ -18,6 +18,9 @@ services:
       - RPC_URL_ETH=${RPC_URL_ETH}
       - RPC_URL_ARBITRUM=${RPC_URL_ARBITRUM}
       - RPC_URL_OPTIMISM=${RPC_URL_OPTIMISM}
+      - JWT_SECRET=${JWT_SECRET}
+      - DEPOSIT_MNEMONIC=${DEPOSIT_MNEMONIC}
+      - PAYMENT__TOKENS=${PAYMENT__TOKENS}
       - SENTRY_DSN=${SENTRY_DSN}
       - LOG_LEVEL=INFO
     depends_on:
@@ -44,6 +47,10 @@ services:
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      - RPC_URL_ETH=${RPC_URL_ETH}
+      - RPC_URL_ARBITRUM=${RPC_URL_ARBITRUM}
+      - RPC_URL_OPTIMISM=${RPC_URL_OPTIMISM}
+      - PAYMENT__TOKENS=${PAYMENT__TOKENS}
     depends_on:
       db:
         condition: service_healthy
