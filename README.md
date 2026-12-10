@@ -225,3 +225,5 @@ GitHub: https://github.com/ssrjkk
 
 - [API](docs/api_reference.md)
 - [Deploy](docs/deployment.md)
+
+**Made by [ssrjkk](https://github.com/ssrjkk).**
