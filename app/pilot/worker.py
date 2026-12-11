@@ -49,6 +49,7 @@ class Config:
     allowed_chat_ids: frozenset[int]
     token: str | None = field(default=None, repr=False)
     coingecko_key: str | None = field(default=None, repr=False)
+    bot_username: str | None = None
 
 
 def _enabled(value: str) -> bool:
@@ -79,7 +80,10 @@ def read_config(env: Mapping[str, str]) -> Config | None:
         values.add(value)
     if len(values) > 50:
         raise ValueError("The closed pilot supports at most 50 accounts")
-    return Config(path, frozenset(values), token, key)
+    username = env.get("B2W_PILOT_BOT_USERNAME", "").strip().lstrip("@") or None
+    if username and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        raise ValueError("B2W_PILOT_BOT_USERNAME is invalid")
+    return Config(path, frozenset(values), token, key, username)
 
 
 def _epoch() -> int:
@@ -162,13 +166,16 @@ def _message(item: dict) -> str:
 
 
 def _send(
-    http: httpx.Client, token: str, chat_id: int, text: str
+    http: httpx.Client, token: str, chat_id: int, text: str, alert_url: str | None = None
 ) -> Literal["sent", "failed"] | None:
     """None means delivery is ambiguous; leave the claim for the store's reaper."""
+    body = {"chat_id": chat_id, "text": text}
+    if alert_url:
+        body["reply_markup"] = {"inline_keyboard": [[{"text": "Открыть алерт", "url": alert_url}]]}
     try:
         response = http.post(
             f"{TELEGRAM_BOT_URL}/bot{token}/sendMessage",
-            json={"chat_id": chat_id, "text": text},
+            json=body,
             follow_redirects=False,
         )
     except httpx.RequestError:
@@ -196,15 +203,16 @@ def _send(
 def _deliver_next(
     store: PilotStore,
     http: httpx.Client,
-    token: str,
-    allowed: frozenset[int],
+    config: Config,
     clock: Callable[[], int],
 ) -> bool:
-    item = store.claim_delivery(clock(), allowed)
+    if not config.token:
+        return False
+    item = store.claim_delivery(clock(), config.allowed_chat_ids)
     if item is None:
         return False
     chat_id = item["user_id"]
-    if type(chat_id) is not int or chat_id not in allowed:
+    if type(chat_id) is not int or chat_id not in config.allowed_chat_ids:
         store.finish_delivery(item["id"], "failed", clock())
         return True
     try:
@@ -212,7 +220,12 @@ def _deliver_next(
     except (KeyError, ValueError, TypeError, OverflowError, OSError, InvalidOperation):
         store.finish_delivery(item["id"], "failed", clock())
         return True
-    status = _send(http, token, chat_id, text)
+    alert_url = (
+        f"https://t.me/{config.bot_username}?startapp=alert_{int(item['alert_id'])}"
+        if config.bot_username
+        else None
+    )
+    status = _send(http, config.token, chat_id, text, alert_url)
     if status is None:
         # The recipient may already have received it. Do not retry an uncertain attempt.
         return False
@@ -235,7 +248,7 @@ def run_cycle(
         return
     store.reap_uncertain(clock())
     for _ in range(DELIVERY_BATCH):
-        if not _deliver_next(store, http, config.token, config.allowed_chat_ids, clock):
+        if not _deliver_next(store, http, config, clock):
             break
 
 

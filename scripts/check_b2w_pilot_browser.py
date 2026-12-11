@@ -40,8 +40,10 @@ for _ in range(100):
 assert server.started
 
 
-def fixture(uid):
+def fixture(uid, start_param=None):
     data = {"auth_date": str(int(time.time())), "user": json.dumps({"id": uid})}
+    if start_param:
+        data["start_param"] = start_param
     lines = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
     key = hmac.digest(b"WebAppData", token.encode(), "sha256")
     data["hash"] = hmac.new(key, lines.encode(), hashlib.sha256).hexdigest()
@@ -123,6 +125,18 @@ try:
                 flush=True,
             )
             ctx.close()
+            alert_id = store.alerts(uid)[0]["id"]
+            linked = browser.new_context(viewport={"width": width, "height": 850})
+            linked.add_init_script(
+                "window.Telegram={WebApp:{ready(){},initData:"
+                + json.dumps(fixture(uid, f"alert_{alert_id}"))
+                + "}};"
+            )
+            linked.route("**/*", route)
+            opened = linked.new_page()
+            opened.goto(base + "/mini-app/")
+            expect(opened.locator(f"#alert-{alert_id}")).to_be_focused()
+            linked.close()
         browser.close()
 finally:
     server.should_exit = True

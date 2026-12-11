@@ -67,7 +67,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
-  let editingAlert=null;
+  let editingAlert=null, startAlert=null;
   const active=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
@@ -224,6 +224,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if(!rows.length){placeholder(box,'Алертов пока нет.');return;}
     for(const a of rows){
       const li=e('li',undefined,'card');const row=e('div',undefined,'row');
+      li.id='alert-'+a.id;
       row.append(e('h3',a.symbol+' · '+(a.direction==='above'?'выше ':'ниже ')+dollars(a.threshold)),e('span',labels[a.status]||'Неизвестно','chip'));
       li.append(row);
       if(a.triggered_at||a.delivery_status){
@@ -240,6 +241,11 @@ window.addEventListener('DOMContentLoaded', () => {
       acts.append(button('Удалить',()=>mutate(
         ()=>request('/alerts/'+a.id,{method:'DELETE'}),()=>load('alerts',true),'Алерт удалён.')));
       li.append(acts);box.append(li);
+    }
+    if(startAlert){
+      const target=$('alert-'+startAlert);
+      if(target){target.tabIndex=-1;target.focus();target.scrollIntoView({block:'nearest'});}
+      startAlert=null;
     }
     controls(locked);
   }
@@ -323,7 +329,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const ttl=data.expires_in*1000;
       accessToken=data.access_token;expiry=Date.now()+ttl;expiryTimer=setTimeout(()=>endSession(401),Math.min(ttl,2147483647));
       $('gate').hidden=true;$('pilot').hidden=false;
-      changeView(view);
+      if(Number.isSafeInteger(data.start_alert_id)&&data.start_alert_id>0){startAlert=data.start_alert_id;changeView('alerts');}
+      else changeView(view);
     }catch(err){
       gate(err.status===403?'Доступ ограничен':'Не удалось открыть пилот',
         err.status===401?'Срок данных Telegram истёк. Закройте Mini App и откройте его снова.':err.message,err.status!==401&&err.status!==403);

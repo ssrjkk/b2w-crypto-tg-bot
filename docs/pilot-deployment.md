@@ -17,6 +17,7 @@ Docker build args, browser configuration, or logs.
 | `B2W_PILOT_BOT_TOKEN` | Dedicated pilot bot token. |
 | `B2W_PILOT_SESSION_SECRET` | Independent, strong session signing secret; API only. |
 | `B2W_PILOT_TELEGRAM_IDS` | Comma-separated numeric Telegram IDs explicitly allowed in the pilot. |
+| `B2W_PILOT_BOT_USERNAME` | Optional: confirmed dedicated bot username with a Main Mini App. Adds a link to the alert. |
 | `B2W_PILOT_COINGECKO_DEMO_KEY` | CoinGecko Demo key when required by the provider. Worker only. |
 | `B2W_PILOT_DELIVERY_ENABLED` | Separate worker opt-in for Telegram sends. Leave unset for initial verification. |
 

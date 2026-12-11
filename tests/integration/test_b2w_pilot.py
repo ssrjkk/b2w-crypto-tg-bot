@@ -20,8 +20,10 @@ TOKEN = "12345:offline-fixture-token"
 SECRET = "not-a-real-secret-for-pilot-testing-only"
 
 
-def launch_fixture(uid, now):
+def launch_fixture(uid, now, start_param=None):
     data = {"auth_date": str(now), "user": json.dumps({"id": uid})}
+    if start_param:
+        data["start_param"] = start_param
     serialized = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
     key = hmac.digest(b"WebAppData", TOKEN.encode(), "sha256")
     data["hash"] = hmac.new(key, serialized.encode(), hashlib.sha256).hexdigest()
@@ -101,7 +103,7 @@ def test_alert_crossing_delivery_and_restart_offline(tmp_path):
         item = created.json()["id"]
         assert client.get("/api/pilot/alerts", headers=neighbor).json()["items"] == []
         assert client.get(f"/api/pilot/alerts/{item}/events", headers=neighbor).status_code == 404
-        worker = WorkerConfig(str(db), IDS, TOKEN, "offline-key")
+        worker = WorkerConfig(str(db), IDS, TOKEN, "offline-key", "FixtureB2WBot")
         run_cycle(Store(db), http, worker, lambda: now[0])
         assert calls == []
         now[0] += 60
@@ -109,11 +111,21 @@ def test_alert_crossing_delivery_and_restart_offline(tmp_path):
         run_cycle(Store(db), http, worker, lambda: now[0])
         assert len(calls) == 1
         assert calls[0]["chat_id"] == 101
+        link = calls[0]["reply_markup"]["inline_keyboard"][0][0]["url"]
+        assert link == f"https://t.me/FixtureB2WBot?startapp=alert_{item}"
         assert "CoinGecko" in calls[0]["text"]
         event = client.get(f"/api/pilot/alerts/{item}/events", headers=owner).json()["items"][0]
         assert event["status"] == "sent"
         assert event["observed_at"].endswith("+00:00")
         assert client.delete(f"/api/pilot/alerts/{item}", headers=neighbor).status_code == 404
+        owner_started = client.post(
+            "/api/pilot/session", json={"init_data": launch_fixture(101, now[0], f"alert_{item}")}
+        ).json()
+        assert owner_started["start_alert_id"] == item
+        other_started = client.post(
+            "/api/pilot/session", json={"init_data": launch_fixture(202, now[0], f"alert_{item}")}
+        ).json()
+        assert "start_alert_id" not in other_started
 
 
 def test_paused_stale_quotes_and_uncertain_delivery(tmp_path):

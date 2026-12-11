@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -188,7 +189,14 @@ def session(body: InitData, request: Request):
         raise HTTPException(403, "Pilot access is not enabled for this account")
     token = secrets.token_urlsafe(32)
     store.start_session(digest(token, request), uid, timestamp + _SESSION_TTL, timestamp)
-    return {"access_token": token, "expires_in": _SESSION_TTL}
+    result = {"access_token": token, "expires_in": _SESSION_TTL}
+    started = dict(parse_qsl(body.init_data, keep_blank_values=True)).get("start_param", "")
+    match = re.fullmatch(r"alert_([1-9][0-9]{0,17})", started)
+    if match:
+        item_id = int(match[1])
+        if any(item["id"] == item_id for item in store.alerts(uid)):
+            result["start_alert_id"] = item_id
+    return result
 
 
 @routes.get("/api/pilot/market")
