@@ -90,3 +90,22 @@ separate CSV includes the latest 500, including deleted manual positions.
 You can import the portfolio CSV after a preview. Import updates only the
 listed BTC/ETH positions, never deletes omitted positions, and ignores computed
 values and PnL. It does not place orders or touch wallets.
+
+## SQLite backup and restore drill
+
+On the private host, use SQLite's online snapshot (do not copy just the .db
+file while WAL is active). Keep these files on a volume accessible only to the
+service owner. The CLI refuses existing destinations and creates copies with
+mode 0600.
+
+```bash
+python -m app.pilot.backup backup /private/pilot.db /private/pilot-backup-01.db
+python -m app.pilot.backup restore /private/pilot-backup-01.db /private/pilot-restored.db
+```
+
+Keep delivery disabled during a restore drill. Restore creates a separate file,
+clears sessions, and marks undelivered or in-flight messages failed rather
+than risking a replay. The source is not changed. Before switching the service
+to a restored copy, stop the old app and worker, smoke-check the new database
+with delivery disabled, and note that changes newer than the snapshot won't
+be present. Do not switch back and forth with both workers running.
