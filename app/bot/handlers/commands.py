@@ -41,7 +41,7 @@ async def cmd_dashboard(message: Message) -> None:
     """Handle /dashboard command."""
     from app.bot.handlers.messages import handle_dashboard
 
-    await handle_dashboard(message)
+    await handle_dashboard(message, user_id=message.from_user.id)
 
 
 async def cmd_subscribe(message: Message) -> None:
