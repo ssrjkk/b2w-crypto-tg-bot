@@ -6,7 +6,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from aiogram import Bot, Dispatcher, Router
 from aiogram.exceptions import TelegramAPIError
@@ -55,30 +55,53 @@ def read_settings(env: Mapping[str, str]) -> BotSettings | None:
     return BotSettings(token, allowlist, url)
 
 
+_SECTIONS = {
+    "market": ("Рынок", "Цены BTC/ETH, история наблюдений и твоё избранное."),
+    "alerts": ("Алерты", "Поставь порог и проверь историю срабатываний."),
+    "portfolio": ("Портфель", "Твои ручные позиции, сводка изменений и CSV."),
+    "journal": ("Журнал", "Записи операций, результаты за период и карточка для пересылки."),
+}
+
+
 def build_dispatcher(settings: BotSettings) -> Dispatcher:
     router = Router(name="b2w-pilot-commands")
-    keyboard = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="Открыть B2W", web_app=WebAppInfo(url=settings.mini_app_url)
-                )
-            ]
-        ]
-    )
 
-    @router.message(Command("start", "app", "help"))
+    def button(title: str, section: str | None = None) -> InlineKeyboardButton:
+        url = settings.mini_app_url
+        if section is not None:
+            url += "?" + urlencode({"view": section})
+        return InlineKeyboardButton(text=title, web_app=WebAppInfo(url=url))
+
+    home = [
+        [button("Открыть B2W")],
+        [button(title, key) for key, (title, _) in list(_SECTIONS.items())[:2]],
+        [button(title, key) for key, (title, _) in list(_SECTIONS.items())[2:]],
+    ]
+
+    @router.message(Command("start", "app", "help", "about", *_SECTIONS))
     async def respond(message: Message, command) -> None:
         sender = message.from_user
         if message.chat.type != "private" or sender is None or sender.id not in settings.allowlist:
             return
-        text = (
-            "B2W — закрой шум: наблюдай за BTC и ETH, ставь ценовые алерты и веди ручной портфель."
-            if command.command != "help"
-            else "/app — открыть личный обзор. В Mini App доступны рынок, алерты и ручной портфель."
-            "\n\nB2W · проект SSRJKK"
-        )
-        await message.answer(text, reply_markup=keyboard)
+        name = command.command
+        keyboard = home
+        if name in _SECTIONS:
+            title, text = _SECTIONS[name]
+            keyboard = [[button("Открыть: " + title, name)]]
+        elif name == "help":
+            text = (
+                "/market — рынок · /alerts — алерты\n"
+                "/portfolio — позиции · /journal — операции\n\nB2W · проект SSRJKK"
+            )
+        elif name == "about":
+            text = "B2W вырос рядом с каналом @b2wshitpost. Здесь только личное наблюдение и учёт, без сделок."
+            keyboard = [
+                [button("Открыть B2W")],
+                [InlineKeyboardButton(text="Канал B2W", url="https://t.me/b2wshitpost")],
+            ]
+        else:
+            text = "B2W — меньше шума. Наблюдай за BTC и ETH, ставь алерты и веди ручной портфель."
+        await message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard))
 
     dispatcher = Dispatcher(disable_fsm=True)
     dispatcher.include_router(router)

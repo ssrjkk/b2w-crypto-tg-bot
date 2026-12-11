@@ -44,6 +44,12 @@ python -m app.pilot.bot
    this API, with the Mini App served at `/mini-app/` and the API under
    `/api/pilot/` on the same HTTPS origin. Do not expose port 8000 publicly.
 3. Set the bot URL and open `/start` or `/app` in a private Telegram chat.
+   The home message also links directly to the market, alerts, manual portfolio
+   and operations journal. Use `/market`, `/alerts`, `/portfolio` or `/journal`
+   for the same shortcuts and `/about` for the B2W channel. Shortcuts select
+   an interface tab only after sign-in; signed alert links still get priority.
+   On mobile, verify the Telegram Back button and safe-area padding in portrait
+   and landscape, including after opening the system keyboard.
    The isolated bot ignores groups and accounts outside the allowlist, and
    refuses to start if a webhook already exists; it never removes the webhook.
    Set the Main Mini App in BotFather separately if alert deep links are enabled.

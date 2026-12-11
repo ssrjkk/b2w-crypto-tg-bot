@@ -64,9 +64,10 @@ try:
             "**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort()
         )
         guest_page = guest.new_page()
-        guest_page.goto(base + "/mini-app/")
+        guest_page.goto(base + "/mini-app/?view=journal")
         expect(guest_page.get_by_role("heading", name="Публичное демо")).to_be_visible()
         expect(guest_page.get_by_role("link", name="Открыть публичное демо")).to_be_visible()
+        expect(guest_page.locator("#operations-panel")).not_to_be_visible()
         assert guest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         guest.close()
 
@@ -78,7 +79,7 @@ try:
             "**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort()
         )
         denied_page = denied.new_page()
-        denied_page.goto(base + "/mini-app/")
+        denied_page.goto(base + "/mini-app/?view=portfolio")
         expect(denied_page.get_by_role("heading", name="Доступ ограничен")).to_be_visible()
         expect(denied_page.get_by_role("button", name="Поставить алерт")).not_to_be_visible()
         denied.close()
@@ -101,6 +102,32 @@ try:
         expect(offline_page.get_by_role("heading", name="Не удалось открыть пилот")).to_be_visible()
         expect(offline_page.get_by_role("button", name="Повторить")).to_be_visible()
         offline.close()
+
+        entry = browser.new_context(viewport={"width": 390, "height": 850})
+        entry.add_init_script(
+            "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(101))
+            + ",BackButton:{show(){window.backVisible=true},hide(){window.backVisible=false},"
+            + "onClick(f){window.b2wBack=f}}}};document.addEventListener('DOMContentLoaded',()=>{"
+            + "document.documentElement.style.setProperty('--tg-safe-area-inset-top','44px');"
+            + "document.documentElement.style.setProperty('--tg-content-safe-area-inset-top','12px');});"
+        )
+        entry.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
+        direct = entry.new_page()
+        for tab, heading in (("market", "Рынок"), ("alerts", "Алерты"), ("portfolio", "Портфель")):
+            direct.goto(base + "/mini-app/?view=" + tab)
+            expect(direct.get_by_role("button", name=heading, exact=True)).to_have_attribute("aria-current", "page")
+        direct.goto(base + "/mini-app/?view=journal")
+        expect(direct.locator("#portfolio-view")).to_be_visible()
+        expect(direct.locator("#operations-panel > summary")).to_be_focused()
+        expect(direct.locator("#operation-summary")).to_contain_text("За этот период записей нет.")
+        assert direct.evaluate("window.backVisible") is True
+        assert direct.locator(".masthead").evaluate("(x)=>parseFloat(getComputedStyle(x).paddingTop)") >= 56
+        direct.evaluate("window.b2wBack()")
+        expect(direct.locator("#market-view")).to_be_visible()
+        assert direct.evaluate("window.backVisible") is False
+        direct.goto(base + "/mini-app/?view=unknown")
+        expect(direct.locator("#market-view")).to_be_visible()
+        entry.close()
 
         for n, (width, uid) in enumerate([(390, 101), (1280, 202)]):
             ctx = browser.new_context(viewport={"width": width, "height": 850})
@@ -256,7 +283,7 @@ try:
             )
             linked.route("**/*", route)
             opened = linked.new_page()
-            opened.goto(base + "/mini-app/")
+            opened.goto(base + "/mini-app/?view=journal")
             expect(opened.locator(f"#alert-{alert_id}")).to_be_focused()
             linked.close()
         browser.close()

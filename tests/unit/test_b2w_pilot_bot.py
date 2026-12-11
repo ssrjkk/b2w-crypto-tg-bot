@@ -103,3 +103,36 @@ async def test_bot_refuses_existing_webhook_without_mutating_it(monkeypatch):
 
     monkeypatch.setattr(module, "Bot", ExistingWebhook)
     assert await module.run(read_settings(ENV)) == 2
+
+
+@pytest.mark.asyncio
+async def test_bot_navigation_urls_and_channel_entry():
+    settings = read_settings(ENV)
+    session = LocalSession()
+    dispatch = build_dispatcher(settings)
+    async with Bot(settings.token, session=session) as bot:
+        for i, command in enumerate(
+            ("start", "market", "alerts", "portfolio", "journal", "about"), 1
+        ):
+            message = Message(
+                message_id=i,
+                date=datetime.now(UTC),
+                chat=Chat(id=101, type="private"),
+                from_user=User(id=101, first_name="Fixture", is_bot=False),
+                text=f"/{command}",
+            )
+            await dispatch.feed_update(bot, Update(update_id=i, message=message))
+    home = session.requests[0].reply_markup.inline_keyboard
+    assert [b.web_app.url for row in home for b in row] == [
+        settings.mini_app_url,
+        *(
+            f"{settings.mini_app_url}?view={tab}"
+            for tab in ("market", "alerts", "portfolio", "journal")
+        ),
+    ]
+    for request, tab in zip(session.requests[1:5], ("market", "alerts", "portfolio", "journal")):
+        assert (
+            request.reply_markup.inline_keyboard[0][0].web_app.url
+            == f"{settings.mini_app_url}?view={tab}"
+        )
+    assert session.requests[-1].reply_markup.inline_keyboard[1][0].url == "https://t.me/b2wshitpost"

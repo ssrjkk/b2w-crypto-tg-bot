@@ -13,8 +13,11 @@
 <style>
 :root{color:var(--ink);background:var(--paper);font:16px/1.5 var(--b2w-interface);--error:#8c2525}
 *{box-sizing:border-box}body,p,h1,h2,h3,dl,dd{margin:0}body{min-width:0}a,button,input,select{font:inherit}a{color:inherit}button{color:inherit;cursor:pointer}button:disabled{cursor:wait;opacity:.7}[hidden]{display:none!important}:focus-visible{outline:3px solid #53720b;outline-offset:3px}
-.shell{max-width:65rem;margin:auto;padding:0 clamp(1rem,4vw,2rem) max(2.5rem,env(safe-area-inset-bottom))}
-.masthead{background:var(--dark);color:var(--sheet);padding:max(.45rem,env(safe-area-inset-top)) 0 .45rem}.masthead .shell{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding-bottom:0}.masthead .b2w-mark{width:85px;height:39px}.kicker{font-size:.8rem;letter-spacing:.075em;text-transform:uppercase;color:var(--muted)}.masthead .kicker{color:#d1ef73}
+.shell{max-width:65rem;margin:auto;
+  padding-inline-start:calc(clamp(1rem,4vw,2rem) + max(env(safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px)) + var(--tg-content-safe-area-inset-left,0px));
+  padding-inline-end:calc(clamp(1rem,4vw,2rem) + max(env(safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px)) + var(--tg-content-safe-area-inset-right,0px));
+  padding-bottom:calc(2.5rem + max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));}
+.masthead{background:var(--dark);color:var(--sheet);padding:calc(.45rem + max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px)) 0 .45rem}.masthead .shell{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding-bottom:0}.masthead .b2w-mark{width:85px;height:39px}.kicker{font-size:.8rem;letter-spacing:.075em;text-transform:uppercase;color:var(--muted)}.masthead .kicker{color:#d1ef73}
 .hero{padding:clamp(.85rem,3vw,1.6rem) 0 .65rem}.hero h1,h2{font-family:var(--b2w-heading);line-height:1.22;font-weight:600}.hero h1{font-size:clamp(1.5rem,5vw,2.8rem);letter-spacing:-.05em}.hero p{color:var(--muted);max-width:44ch;margin:.55rem 0 0}.view-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;margin:1.3rem 0 1rem}.view-head p,.note{color:var(--muted);font-size:.9rem}.view-head p{margin:.35rem 0 0}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;padding:.2rem;border-block:1px solid var(--line);margin:.4rem 0 .5rem}.tabs button{min-height:44px;background:transparent;border:1px solid transparent;padding:.35rem .15rem;border-radius:0}.tabs button[aria-current]{background:var(--lime);color:#252d16;font-weight:700}
 .panel,.card,.editor{background:var(--sheet);border:1px solid var(--line);border-radius:0;padding:clamp(.85rem,3vw,1.3rem);min-width:0}.panel p+p,.card p+p{margin-top:.25rem}.notice{margin:.8rem 0}.notice:not(:empty){padding:.65rem .75rem;background:#e9eadf;border-inline-start:3px solid #677452}.notice.error{background:#f9e8e5;border-color:var(--error);color:var(--error)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}.card h3{font-weight:700}.card .number{font-size:clamp(1.4rem,5vw,2rem);font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.chip{display:inline-flex;font-weight:650;font-size:.78rem;line-height:1.35;align-items:center;border:1px solid var(--line);border-radius:0;padding:.19rem .48rem}.chip.good{background:#efede2;border-color:var(--line)}.chip.warn{color:var(--amber);background:var(--amber-bg);border-color:#d5b57a}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:.65rem;flex-wrap:wrap}.stack{display:grid;gap:.6rem}.actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.65rem}
@@ -120,6 +123,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const tg=window.Telegram?.WebApp;
   const $=id=>document.getElementById(id);
   const views=['market','alerts','portfolio'];
+  const entry=new URLSearchParams(location.search).get('view');
+  const back=tg?.BackButton;
   const symbols=['BTC','ETH'];
   const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8});
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -146,7 +151,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function notice(text='',bad=false){$('notice').textContent=text;$('notice').classList.toggle('error',bad);}
   function gate(title,text,retry=false){
     $('gate-label').textContent=title;$('gate-text').textContent=text;$('retry').hidden=!retry;
-    $('gate').hidden=false;$('pilot').hidden=true;
+    $('gate').hidden=false;$('pilot').hidden=true;back?.hide?.();
   }
   function endSession(status){
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
@@ -482,7 +487,18 @@ window.addEventListener('DOMContentLoaded', () => {
     for(const tab of tabs){
       if(tab.dataset.view===name)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
     }
+    if(name==='market')back?.hide?.();else back?.show?.();
     void load(name);
+  }
+  back?.onClick?.(()=>{if(accessToken)changeView('market');});
+  function openEntry(){
+    if(entry==='journal'){
+      changeView('portfolio');
+      const panel=$('operations-panel');panel.open=true;
+      panel.querySelector('summary').focus();
+    }else{
+      changeView(views.includes(entry)?entry:'market');
+    }
   }
   function decimal(value,{zero=false}={}){
     const s=String(value||'').trim().replace(',','.');
@@ -505,7 +521,7 @@ window.addEventListener('DOMContentLoaded', () => {
       accessToken=data.access_token;expiry=Date.now()+ttl;expiryTimer=setTimeout(()=>endSession(401),Math.min(ttl,2147483647));
       $('gate').hidden=true;$('pilot').hidden=false;
       if(Number.isSafeInteger(data.start_alert_id)&&data.start_alert_id>0){startAlert=data.start_alert_id;changeView('alerts');}
-      else changeView(view);
+      else openEntry();
     }catch(err){
       gate(err.status===403?'Доступ ограничен':'Не удалось открыть пилот',
         err.status===401?'Срок данных Telegram истёк. Закройте Mini App и откройте его снова.':err.message,err.status!==401&&err.status!==403);
