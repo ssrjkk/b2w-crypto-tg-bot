@@ -75,3 +75,11 @@ other outbound browser requests are blocked. Set `B2W_TEST_CHROMIUM` to a
 local Chromium binary or `B2W_TEST_SCREENSHOTS` to a local output directory
 if needed. Neither a successful fixture run nor a Pages deployment verifies
 real BotFather configuration or actual Telegram delivery.
+
+## Check before inviting participants
+
+Use the [release checklist](release-checklist.md) alongside this runbook. The
+24-hour chart shows only observations collected by this worker, so a new
+instance does not show a fabricated historical chart. CSV includes only the
+requesting participant's positions; stale valuations and PnL are blank.
+Verify download behavior inside Telegram on real iOS and Android devices.

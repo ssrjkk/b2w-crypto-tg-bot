@@ -56,7 +56,7 @@ try:
     store.ingest_quote("BTC", Decimal("94"), stamp - 900, stamp - 900)
     with sync_playwright() as p:
         browser = p.chromium.launch(
-            executable_path=os.getenv("B2W_TEST_CHROMIUM"),
+            executable_path=os.getenv("B2W_TEST_CHROMIUM") or None,
             args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
             headless=True,
         )
@@ -130,7 +130,7 @@ try:
                 page.screenshot(path=target / f"b2w-pilot-{width}.png", full_page=True)
             print(
                 width,
-                "px: live local API + signed fixture + watchlist + alert edit/crossing/history",
+                "px: local API + signed fixture + quote chart + alerts + portfolio CSV",
                 flush=True,
             )
             ctx.close()

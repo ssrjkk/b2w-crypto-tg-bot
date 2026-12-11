@@ -231,7 +231,7 @@ def test_portfolio_csv_is_private_and_drops_stale_valuations(tmp_path):
         assert exported.headers["content-disposition"] == 'attachment; filename="b2w-portfolio.csv"'
         heading, position = list(reader(exported.text.splitlines()))
         assert heading == ["symbol", "quantity", "average_cost_usd", "value_usd", "pnl_usd"]
-        assert position == ["BTC", "0.00123456", "110", "0.123456", "-0.0123456"]
+        assert position == ["BTC", "0.00123456", "110", "0.12345600", "-0.01234560"]
         assert list(reader(client.get(path, headers=other).text.splitlines())) == [
             heading,
             ["ETH", "8", "1000", "", ""],

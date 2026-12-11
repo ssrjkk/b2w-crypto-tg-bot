@@ -1,4 +1,4 @@
-# Telegram Crypto Access & Trading Platform
+# B2W Crypto
 
 > **Languages:** [English](README.md) · [Русский](README.ru.md)
 
@@ -20,23 +20,18 @@ Captured from the published site in a real browser (Chrome, 1440×900 and 390×8
 
 <p align="center"><img src="docs/screenshots/mobile.jpg" width="320" alt="B2W Crypto — mobile view"></p>
 
-## Features
+## Private pilot features
 
-- **Telegram Integration**: Bot commands and Mini App interface
-- **Telegram Mini App**: Full web interface for trading
-- **WebSocket**: Real-time trade/payment notifications
-- **JWT Authentication**: Secure API access
-- **Wallet Connect**: MetaMask integration
-- **Crypto Subscriptions**: Invoice-based payments with on-chain verification
-- **Perp DEX Trading**: Adapter-based architecture supporting multiple DEXs
-- **Risk Management**: Position limits, slippage controls, kill switch
-- **Airdrop Helper**: Eligibility tracking and progress monitoring
-- **Activity Dashboard**: Full audit trail of all actions
+- Allowlisted Telegram Mini App accounts with private watchlists and portfolios.
+- BTC/ETH market snapshots and a chart of observations collected over the last 24 hours.
+- Threshold alerts with user-visible delivery status and history.
+- Manual positions, indicative USD valuations, and a downloadable CSV.
 
 ## Architecture
 
 ```
 app/
+├── pilot/             # Isolated monitoring API, storage and notification worker
 ├── bot/               # Telegram bot handlers + Mini App
 ├── api/               # FastAPI endpoints + middleware + health + WebSocket
 ├── auth/              # JWT authentication
@@ -74,7 +69,7 @@ PostgreSQL, Redis, or Compose. The legacy service is not a public Mini App host.
 pytest tests/ -v --cov=app
 ```
 
-## API Endpoints
+## Legacy API endpoints (local development)
 
 ### WebSocket
 - `WS /ws` - Real-time updates (auth, subscribe, trade updates)
