@@ -15,14 +15,13 @@ from app.bot.keyboards import (
 logger = logging.getLogger(__name__)
 
 
-async def handle_dashboard(message: Message) -> None:
+async def handle_dashboard(message: Message, *, user_id: int) -> None:
     """Handle dashboard view."""
     try:
         from app.main import get_services
 
         dashboard_service = get_services()["dashboard"]
 
-        user_id = message.from_user.id
         summary = await dashboard_service.get_summary(user_id)
 
         text = (

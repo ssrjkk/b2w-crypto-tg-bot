@@ -17,7 +17,7 @@ async def cb_dashboard(callback: CallbackQuery) -> None:
     from app.bot.handlers.messages import handle_dashboard
 
     await callback.message.answer("Loading dashboard...")
-    await handle_dashboard(callback.message)
+    await handle_dashboard(callback.message, user_id=callback.from_user.id)
     await callback.answer()
 
 
