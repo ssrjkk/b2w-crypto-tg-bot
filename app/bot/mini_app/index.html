@@ -1,840 +1,365 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Crypto Platform</title>
-    <link rel="stylesheet" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/assets/type/b2w-fonts.css">
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        :root {
-            --primary: #5c7cfa;
-            --primary-dark: #4263eb;
-            --success: #51cf66;
-            --danger: #ff6b6b;
-            --warning: #fcc419;
-            --bg: #f8f9fa;
-            --card-bg: #ffffff;
-            --text: #212529;
-            --text-muted: #868e96;
-            --border: #dee2e6;
-        }
-        
-        body {
-            font-family: var(--b2w-interface, 'Golos Text', system-ui, sans-serif);
-            background: var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-            padding: 16px;
-        }
-        
-        .header {
-            text-align: center;
-            margin-bottom: 24px;
-        }
-        
-        .header h1 {
-            font-size: 24px;
-            font-weight: 700;
-            color: var(--text);
-        }
-        
-        .header p {
-            color: var(--text-muted);
-            font-size: 14px;
-            margin-top: 4px;
-        }
-        
-        .card {
-            background: var(--card-bg);
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 16px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-        
-        .card-title {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 12px;
-        }
-        
-        .status-badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-        }
-        
-        .status-badge.active {
-            background: rgba(81, 207, 102, 0.15);
-            color: var(--success);
-        }
-        
-        .status-badge.inactive {
-            background: rgba(134, 142, 150, 0.15);
-            color: var(--text-muted);
-        }
-        
-        .status-badge.pending {
-            background: rgba(252, 196, 25, 0.15);
-            color: var(--warning);
-        }
-        
-        .btn {
-            display: block;
-            width: 100%;
-            padding: 14px 20px;
-            border: none;
-            border-radius: 10px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        
-        .btn-primary {
-            background: var(--primary);
-            color: white;
-        }
-        
-        .btn-primary:hover {
-            background: var(--primary-dark);
-        }
-        
-        .btn-primary:disabled {
-            background: var(--text-muted);
-            cursor: not-allowed;
-        }
-        
-        .btn-secondary {
-            background: var(--bg);
-            color: var(--text);
-            border: 1px solid var(--border);
-        }
-        
-        .btn-outline {
-            background: transparent;
-            color: var(--primary);
-            border: 1px solid var(--primary);
-        }
-        
-        .nav-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 16px;
-            overflow-x: auto;
-            padding-bottom: 4px;
-        }
-        
-        .nav-tab {
-            padding: 8px 16px;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 500;
-            white-space: nowrap;
-            cursor: pointer;
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            color: var(--text-muted);
-        }
-        
-        .nav-tab.active {
-            background: var(--primary);
-            color: white;
-            border-color: var(--primary);
-        }
-        
-        .tab-content {
-            display: none;
-        }
-        
-        .tab-content.active {
-            display: block;
-        }
-        
-        .form-group {
-            margin-bottom: 16px;
-        }
-        
-        .form-label {
-            display: block;
-            font-size: 14px;
-            font-weight: 500;
-            margin-bottom: 8px;
-            color: var(--text);
-        }
-        
-        .form-input {
-            width: 100%;
-            padding: 12px 16px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 16px;
-            background: var(--card-bg);
-        }
-        
-        .form-input:focus {
-            outline: none;
-            border-color: var(--primary);
-        }
-        
-        .form-select {
-            width: 100%;
-            padding: 12px 16px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 16px;
-            background: var(--card-bg);
-        }
-        
-        .balance-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid var(--border);
-        }
-        
-        .balance-item:last-child {
-            border-bottom: none;
-        }
-        
-        .balance-token {
-            font-weight: 600;
-        }
-        
-        .balance-amount {
-            font-size: 14px;
-            color: var(--text-muted);
-        }
-        
-        .trade-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-        
-        .trade-input {
-            padding: 12px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 14px;
-            text-align: center;
-        }
-        
-        .trade-input:focus {
-            outline: none;
-            border-color: var(--primary);
-        }
-        
-        .quote-display {
-            background: var(--bg);
-            padding: 16px;
-            border-radius: 8px;
-            margin-bottom: 16px;
-        }
-        
-        .quote-row {
-            display: flex;
-            justify-content: space-between;
-            font-size: 14px;
-            margin-bottom: 8px;
-        }
-        
-        .quote-row:last-child {
-            margin-bottom: 0;
-        }
-        
-        .quote-label {
-            color: var(--text-muted);
-        }
-        
-        .quote-value {
-            font-weight: 600;
-        }
-        
-        .activity-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            padding: 12px 0;
-            border-bottom: 1px solid var(--border);
-        }
-        
-        .activity-item:last-child {
-            border-bottom: none;
-        }
-        
-        .activity-info {
-            flex: 1;
-        }
-        
-        .activity-type {
-            font-weight: 600;
-            font-size: 14px;
-        }
-        
-        .activity-time {
-            font-size: 12px;
-            color: var(--text-muted);
-        }
-        
-        .activity-status {
-            font-size: 12px;
-            padding: 4px 8px;
-            border-radius: 4px;
-        }
-        
-        .activity-status.completed {
-            background: rgba(81, 207, 102, 0.15);
-            color: var(--success);
-        }
-        
-        .activity-status.failed {
-            background: rgba(255, 107, 107, 0.15);
-            color: var(--danger);
-        }
-        
-        .activity-status.blocked {
-            background: rgba(252, 196, 25, 0.15);
-            color: var(--warning);
-        }
-        
-        .loading {
-            text-align: center;
-            padding: 40px;
-            color: var(--text-muted);
-        }
-        
-        .error {
-            background: rgba(255, 107, 107, 0.15);
-            color: var(--danger);
-            padding: 12px;
-            border-radius: 8px;
-            margin-bottom: 16px;
-        }
-        
-        .hidden {
-            display: none !important;
-        }
-        
-        .wallet-connect {
-            text-align: center;
-            padding: 40px 20px;
-        }
-        
-        .wallet-icon {
-            width: 64px;
-            height: 64px;
-            margin: 0 auto 16px;
-            background: var(--bg);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-        }
-        h1, h2, h3 {
-            font-family: var(--b2w-heading, 'Literata', Georgia, serif);
-            font-optical-sizing: auto;
-        }
-        button, input, select, textarea {
-            font-family: inherit;
-        }
-        .balance-amount, .quote-value, #total-trades, #total-airdrops, #trade-amount {
-            font-variant-numeric: tabular-nums;
-        }
-        .trade-row {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-        .form-select, .trade-input {
-            width: 100%;
-            min-width: 0;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex,nofollow">
+<title>B2W · Личный обзор</title>
+<link rel="stylesheet" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/assets/type/b2w-fonts.css">
+<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color:#171812;background:#f5f4ed;font:16px/1.5 'Golos Text',system-ui,sans-serif;--muted:#55574b;--line:#d5d5c9;--paper:#fffef8;--lime:#e2f6aa;--dark:#1b1d15;--error:#8c2525}
+*{box-sizing:border-box}body,p,h1,h2,h3,dl,dd{margin:0}body{min-width:0}a,button,input,select{font:inherit}a{color:inherit}button{color:inherit;cursor:pointer}button:disabled{cursor:wait;opacity:.7}[hidden]{display:none!important}:focus-visible{outline:3px solid #53720b;outline-offset:3px}
+.shell{max-width:65rem;margin:auto;padding:0 clamp(1rem,4vw,2rem) max(2.5rem,env(safe-area-inset-bottom))}
+.masthead{background:var(--dark);color:#fffef8;padding:max(1.25rem,env(safe-area-inset-top)) 0 1.25rem}.masthead .shell{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding-bottom:0}.brand{font-weight:750;letter-spacing:.09em}.kicker{font-size:.8rem;letter-spacing:.075em;text-transform:uppercase;color:var(--muted)}.masthead .kicker{color:#e2f6aa}
+.hero{padding:clamp(1.75rem,6vw,4rem) 0 1.35rem}.hero h1,h2{font-family:Literata,Georgia,serif;line-height:1.22;font-weight:600}.hero h1{font-size:clamp(2rem,8vw,3.65rem);letter-spacing:-.05em}.hero p{color:var(--muted);max-width:44ch;margin:.55rem 0 0}.view-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;margin:1.3rem 0 1rem}.view-head p,.note{color:var(--muted);font-size:.9rem}.view-head p{margin:.35rem 0 0}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem;padding:.25rem;border-block:1px solid var(--line);margin:0 0 1rem}.tabs button{min-height:44px;background:transparent;border:1px solid transparent;padding:.35rem .15rem;border-radius:.35rem}.tabs button[aria-current]{background:var(--lime);color:#252d16;font-weight:700}
+.panel,.card,.editor{background:var(--paper);border:1px solid var(--line);border-radius:.8rem;padding:clamp(.85rem,3vw,1.3rem);min-width:0}.panel p+p,.card p+p{margin-top:.25rem}.notice{margin:.8rem 0}.notice:not(:empty){padding:.65rem .75rem;background:#e9eadf;border-inline-start:3px solid #677452}.notice.error{background:#f9e8e5;border-color:var(--error);color:var(--error)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}.card h3{font-weight:700}.card .number{font-size:clamp(1.4rem,5vw,2rem);font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.chip{display:inline-flex;font-weight:650;font-size:.78rem;line-height:1.35;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.19rem .48rem}.chip.good{background:var(--lime);border-color:#a4bb69}.chip.warn{background:#f6e8cd;border-color:#d5b57a}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:.65rem;flex-wrap:wrap}.stack{display:grid;gap:.6rem}.actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.65rem}
+.btn{min-height:44px;display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--line);border-radius:.4rem;padding:.35rem .65rem;background:var(--paper);text-decoration:none;font-size:.9rem}.btn.primary{background:var(--lime);border-color:#a7bb72;font-weight:700}.editor{margin:.8rem 0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.6rem;margin:.65rem 0}.fields label{min-width:0;font-size:.9rem;color:var(--muted);display:grid;gap:.25rem}.fields input,.fields select{min-width:0;width:100%;min-height:44px;padding:.4rem;border:1px solid var(--line);border-radius:.35rem;background:#fff;color:#171812;font-size:1rem}
+.list{margin:0;padding:0;list-style:none}.list>li+li{margin-top:.5rem}dl.values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1rem;margin:.55rem 0}.values dt{font-size:.83rem;color:var(--muted)}.values dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.list dd{margin:0}.footer{margin:1.7rem 0 0;border-top:1px solid var(--line);padding-top:.7rem;color:var(--muted);font-size:.85rem}.watch .btn{min-height:44px}.empty{border:1px dashed var(--line);border-radius:.65rem;padding:.75rem;color:var(--muted)}
+</style>
 </head>
 <body>
-    <div class="header">
-        <h1>🚀 Crypto Platform</h1>
-        <p id="user-info">Loading...</p>
-    </div>
-    
-    <div id="auth-required" class="hidden">
-        <div class="card">
-            <div class="wallet-connect">
-                <div class="wallet-icon">🔗</div>
-                <h2>Connect Wallet</h2>
-                <p style="color: var(--text-muted); margin: 12px 0;">
-                    Connect your wallet to access trading features
-                </p>
-                <button class="btn btn-primary" onclick="connectWallet()">
-                    Connect Wallet
-                </button>
-            </div>
-        </div>
-    </div>
-    
-    <div id="main-app">
-        <div class="nav-tabs">
-            <div class="nav-tab active" data-tab="dashboard">📊 Dashboard</div>
-            <div class="nav-tab" data-tab="trade">📈 Trade</div>
-            <div class="nav-tab" data-tab="wallet">💳 Wallet</div>
-            <div class="nav-tab" data-tab="activity">📋 Activity</div>
-        </div>
-        
-        <div id="tab-dashboard" class="tab-content active">
-            <div class="card">
-                <div class="card-title">Subscription</div>
-                <div id="subscription-status">
-                    <span class="status-badge inactive">Inactive</span>
-                </div>
-                <div id="subscription-details" class="hidden" style="margin-top: 12px;">
-                    <p style="font-size: 14px; color: var(--text-muted);">
-                        Expires: <span id="expiry-date">-</span>
-                    </p>
-                </div>
-                <button class="btn btn-primary" style="margin-top: 16px;" onclick="showSubscribe()">
-                    Subscribe
-                </button>
-            </div>
-            
-            <div class="card">
-                <div class="card-title">Quick Stats</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <div style="text-align: center; padding: 16px; background: var(--bg); border-radius: 8px;">
-                        <div style="font-size: 24px; font-weight: 700;" id="total-trades">0</div>
-                        <div style="font-size: 12px; color: var(--text-muted);">Total Trades</div>
-                    </div>
-                    <div style="text-align: center; padding: 16px; background: var(--bg); border-radius: 8px;">
-                        <div style="font-size: 24px; font-weight: 700;" id="total-airdrops">0</div>
-                        <div style="font-size: 12px; color: var(--text-muted);">Airdrops</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div id="tab-trade" class="tab-content">
-            <div class="card">
-                <div class="card-title">Swap</div>
-                <div class="trade-row">
-                    <div>
-                        <label class="form-label">From</label>
-                        <select class="form-select" id="from-token">
-                            <option value="ETH">ETH</option>
-                            <option value="USDC">USDC</option>
-                            <option value="USDT">USDT</option>
-                            <option value="GMX">GMX</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label">Amount</label>
-                        <input type="number" class="trade-input" id="trade-amount" placeholder="0.0">
-                    </div>
-                    <div>
-                        <label class="form-label">To</label>
-                        <select class="form-select" id="to-token">
-                            <option value="USDC">USDC</option>
-                            <option value="USDT">USDT</option>
-                            <option value="ETH">ETH</option>
-                            <option value="GMX">GMX</option>
-                        </select>
-                    </div>
-                </div>
-                <button class="btn btn-secondary" onclick="getQuote()" id="quote-btn">
-                    Get Quote
-                </button>
-                <div id="quote-result" class="hidden" style="margin-top: 16px;">
-                    <div class="quote-display">
-                        <div class="quote-row">
-                            <span class="quote-label">Rate</span>
-                            <span class="quote-value" id="quote-rate">-</span>
-                        </div>
-                        <div class="quote-row">
-                            <span class="quote-label">Price Impact</span>
-                            <span class="quote-value" id="quote-impact">-</span>
-                        </div>
-                        <div class="quote-row">
-                            <span class="quote-label">Est. Gas</span>
-                            <span class="quote-value" id="quote-gas">-</span>
-                        </div>
-                    </div>
-                    <button class="btn btn-primary" onclick="executeTrade()">
-                        Execute Swap
-                    </button>
-                </div>
-            </div>
-        </div>
-        
-        <div id="tab-wallet" class="tab-content">
-            <div class="card">
-                <div class="card-title">Balances</div>
-                <div id="balances">
-                    <div class="loading">Loading balances...</div>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-title">Wallet Address</div>
-                <p style="font-size: 14px; word-break: break-all;" id="wallet-address">Not connected</p>
-            </div>
-        </div>
-        
-        <div id="tab-activity" class="tab-content">
-            <div class="card">
-                <div class="card-title">Recent Activity</div>
-                <div id="activity-list">
-                    <div class="loading">Loading activity...</div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div id="subscribe-modal" class="hidden" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; padding: 16px;">
-        <div class="card" style="max-width: 400px; width: 100%;">
-            <div class="card-title">Subscribe to Premium</div>
-            <div class="form-group">
-                <label class="form-label">Network</label>
-                <select class="form-select" id="payment-network">
-                    <option value="arbitrum">Arbitrum</option>
-                    <option value="optimism">Optimism</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Token</label>
-                <select class="form-select" id="payment-token">
-                    <option value="ETH">ETH</option>
-                    <option value="USDC">USDC</option>
-                </select>
-            </div>
-            <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px;">
-                Price: 0.01 ETH/month
-            </p>
-            <button class="btn btn-primary" onclick="createInvoice()">
-                Generate Invoice
-            </button>
-            <button class="btn btn-secondary" style="margin-top: 8px;" onclick="hideSubscribe()">
-                Cancel
-            </button>
-        </div>
-    </div>
-
-    <script>
-        const TG = window.Telegram.WebApp;
-        TG.expand();
-        
-        let userId = null;
-        let ws = null;
-        let currentQuote = null;
-        
-        // Same-origin deployment (deploy/nginx.conf): Mini App, API and WS share one host,
-        // so both endpoints follow window.location; opening the file directly in a browser
-        // (file://) falls back to the local uvicorn.
-        const API_ORIGIN = window.location.protocol.startsWith('http')
-            ? window.location.origin
-            : 'http://localhost:8000';
-        const API_BASE = `${API_ORIGIN}/api`;
-        
-        async function apiCall(endpoint, options = {}) {
-            const token = localStorage.getItem('auth_token');
-            const headers = {
-                'Content-Type': 'application/json',
-                ...(token && { 'Authorization': `Bearer ${token}` }),
-            };
-            
-            try {
-                const response = await fetch(`${API_BASE}${endpoint}`, {
-                    ...options,
-                    headers: { ...headers, ...options.headers },
-                });
-                return await response.json();
-            } catch (error) {
-                console.error('API Error:', error);
-                throw error;
-            }
+<header class="masthead"><div class="shell"><span class="brand">B2W</span><span class="kicker">Частный пилот</span></div></header>
+<main class="shell">
+  <div class="hero"><h1>Личный обзор</h1><p>Цены BTC и ETH, уведомления о порогах и ручной учёт позиций.</p></div>
+  <section id="gate" class="panel" aria-labelledby="gate-label"><h2 id="gate-label">Проверяем доступ</h2><p id="gate-text" role="status">Ожидаем данные Telegram.</p><div class="actions"><button id="retry" type="button" class="btn primary" hidden>Повторить</button><a id="public-demo" class="btn" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/">Открыть публичное демо</a></div></section>
+  <div id="pilot" hidden>
+    <nav class="tabs" aria-label="Разделы приложения"><button type="button" aria-current="page" data-view="market">Рынок</button><button type="button" data-view="alerts">Алерты</button><button type="button" data-view="portfolio">Портфель</button></nav>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    <section id="market-view" aria-labelledby="market-title">
+      <div class="view-head"><div><h2 id="market-title">Рынок</h2><p>Наблюдаемые цены, не торговые котировки.</p></div><button id="refresh" class="btn" type="button">Обновить</button></div>
+      <div id="market-items" class="grid" aria-live="polite"></div>
+      <h3 style="margin:1rem 0 .45rem">Избранное</h3><p class="note" style="margin-bottom:.45rem">Добавьте BTC или ETH для наблюдения.</p><div id="watch-items" class="actions watch"></div>
+    </section>
+    <section id="alerts-view" aria-labelledby="alerts-title" hidden>
+      <div class="view-head"><div><h2 id="alerts-title">Алерты</h2><p>Уведомления о ценовом пороге и статус их доставки.</p></div></div>
+      <form id="alert-form" class="editor"><h3 id="alert-editor-title">Новый алерт</h3><div class="fields">
+        <label>Актив<select name="symbol"><option>BTC</option><option>ETH</option></select></label>
+        <label>Условие по цене<select name="direction"><option value="above">Выше порога</option><option value="below">Ниже порога</option></select></label>
+        <label>Порог, USD<input name="threshold" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
+      </div><div class="actions"><button id="alert-submit" class="btn primary" type="submit">Создать алерт</button><button id="alert-cancel" class="btn" type="button" hidden>Отменить правку</button></div></form>
+      <ul id="alerts-items" class="list" aria-label="Ваши алерты"></ul>
+    </section>
+    <section id="portfolio-view" aria-labelledby="portfolio-title" hidden>
+      <div class="view-head"><div><h2 id="portfolio-title">Портфель</h2><p>Ручные записи, не баланс и не выписка.</p></div></div>
+      <div class="card"><p class="note">Оценка позиций, USD</p><p id="total-value" class="number">—</p><p id="portfolio-note" class="note"></p></div>
+      <form id="position-form" class="editor"><h3>Запись позиции</h3><div class="fields">
+        <label>Актив<select name="symbol"><option>BTC</option><option>ETH</option></select></label>
+        <label>Количество<input name="quantity" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
+        <label>Средняя цена, USD<input name="average_cost" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
+      </div><button class="btn primary" type="submit">Сохранить запись</button></form>
+      <ul id="position-items" class="list" aria-label="Ручные позиции"></ul>
+    </section>
+  </div>
+  <footer class="footer">B2W · наблюдение и личный учёт. Информация не является инвестиционной рекомендацией.</footer>
+</main>
+<script>
+'use strict';
+window.addEventListener('DOMContentLoaded', () => {
+  const base='/api/pilot', demo='https://ssrjkk.github.io/b2w-crypto-tg-bot/';
+  const tg=window.Telegram?.WebApp;
+  const $=id=>document.getElementById(id);
+  const views=['market','alerts','portfolio'];
+  const symbols=['BTC','ETH'];
+  const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8});
+  const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
+  let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
+  const serial={market:0,alerts:0,portfolio:0};
+  let editingAlert=null;
+  const active=new AbortController();
+  const tabs=[...document.querySelectorAll('[data-view]')];
+  function e(tag,text,cls){
+    const n=document.createElement(tag);
+    if(text!==undefined)n.textContent=text;
+    if(cls)n.className=cls;
+    return n;
+  }
+  function button(text,fn,cls='btn'){
+    const n=e('button',text,cls);n.type='button';n.addEventListener('click',fn);return n;
+  }
+  function dollars(v){return v==null?'—':number(v)+' USD';}
+  function number(v){
+    if(v==null||v==='')return '—';
+    const n=Number(v);return Number.isFinite(n)?fmt.format(n):String(v);
+  }
+  function date(v){if(!v)return '—';const x=new Date(v);return Number.isNaN(x.getTime())?'—':dt.format(x);}
+  function notice(text='',bad=false){$('notice').textContent=text;$('notice').classList.toggle('error',bad);}
+  function gate(title,text,retry=false){
+    $('gate-label').textContent=title;$('gate-text').textContent=text;$('retry').hidden=!retry;
+    $('gate').hidden=false;$('pilot').hidden=true;
+  }
+  function endSession(status){
+    ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
+    for(const id of ['market-items','watch-items','alerts-items','position-items'])$(id).replaceChildren();
+    $('total-value').textContent='—';$('portfolio-note').textContent='';
+    resetAlertForm();$('position-form').reset();notice();controls(false);
+    const denied=status===403;
+    gate(denied?'Доступ ограничен':'Сессия завершена',denied?'Этот аккаунт не допущен к пилоту.':'Откройте Mini App заново в Telegram или повторите вход.',!denied);
+  }
+  class RequestError extends Error{
+    constructor(status,message){super(message);this.status=status;}
+  }
+  function message(status,detail){
+    if(status===401)return 'Подтвердите вход снова.';
+    if(status===403)return 'Этот аккаунт не допущен к пилоту.';
+    if(status===503)return 'Пилот временно недоступен. Попробуйте позже.';
+    if(status>=400&&status<500&&typeof detail==='string'&&detail.length<=180)return detail;
+    return 'Не удалось получить данные. Попробуйте ещё раз.';
+  }
+  async function request(path,options={}){
+    const {method='GET',body,session=false}=options, token=accessToken;
+    if(!session&&(!token||Date.now()>=expiry)){
+      if(token)endSession(401);
+      throw new RequestError(401,message(401));
+    }
+    const headers={Accept:'application/json'};
+    if(body!==undefined)headers['Content-Type']='application/json';
+    if(!session)headers.Authorization='Bearer '+token;
+    let response;
+    try{
+      response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:active.signal});
+    }catch{
+      throw new RequestError(0,'Нет связи с сервисом. Проверьте подключение и повторите.');
+    }
+    const json=await response.json().catch(()=>null);
+    if(!session&&token!==accessToken)throw new RequestError(401,message(401));
+    if(!response.ok){
+      if(!session&&(response.status===401||response.status===403))endSession(response.status);
+      throw new RequestError(response.status,message(response.status,json?.detail));
+    }
+    if(!json||typeof json!=='object')throw new RequestError(0,'Сервис вернул неожиданный ответ. Повторите загрузку.');
+    return json;
+  }
+  function items(o){return Array.isArray(o?.items)?o.items:[];}
+  function hasSymbol(v){return symbols.includes(v);}
+  function placeholder(box,text){box.replaceChildren(e(box.tagName==='UL'?'li':'p',text,'empty'));}
+  function controls(busy){
+    $('pilot').querySelectorAll('button:not([data-view]), input, select').forEach(n=>{n.disabled=busy;});
+  }
+  async function mutate(op,after,label){
+    if(locked||!accessToken)return;
+    locked=true;const g=generation;controls(true);notice('Сохраняем…');
+    try{
+      const data=await op();
+      if(!accessToken||g!==generation)return;
+      await after(data);
+      if(accessToken&&g===generation)notice(label);
+    }catch(err){
+      if(accessToken&&g===generation)notice(err.message,true);
+    }finally{
+      if(g===generation){locked=false;controls(false);}
+    }
+  }
+  function currencyChip(rec){
+    return e('span',rec.price==null?'Нет цены':rec.stale?'Устарела':'Актуальная',rec.price==null||rec.stale?'chip warn':'chip good');
+  }
+  function showMarket(data){
+    const box=$('market-items');box.replaceChildren();
+    for(const sym of symbols){
+      const q=items(data).find(x=>x.symbol===sym)||{symbol:sym};
+      const card=e('article',undefined,'card');const row=e('div',undefined,'row');
+      row.append(e('h3',sym),currencyChip(q));card.append(row,e('p',dollars(q.price),'number'));
+      const meta=[q.source,q.observed_at?date(q.observed_at):null].filter(Boolean).join(' · ');
+      card.append(e('p',meta||'Нет наблюдений','note'));box.append(card);
+    }
+  }
+  function showWatch(data){
+    const box=$('watch-items');box.replaceChildren();
+    const saved=Array.isArray(data?.symbols)?data.symbols:[];
+    for(const sym of symbols){
+      const on=saved.includes(sym);
+      const n=button(on?sym+' · в избранном':'+ '+sym,()=>mutate(
+        ()=>request('/watchlist/'+sym,{method:on?'DELETE':'PUT'}),showWatch,on?'Удалено из избранного.':'Добавлено в избранное.'));
+      n.setAttribute('aria-pressed',String(on));n.setAttribute('aria-label',sym+' в избранном');box.append(n);
+    }
+    controls(locked);
+  }
+  function resetAlertForm(){
+    editingAlert=null;
+    $('alert-form').reset();
+    $('alert-editor-title').textContent='Новый алерт';
+    $('alert-submit').textContent='Создать алерт';
+    $('alert-cancel').hidden=true;
+  }
+  function beginAlertEdit(a){
+    const form=$('alert-form');
+    editingAlert=a.id;
+    form.elements.namedItem('symbol').value=a.symbol;
+    form.elements.namedItem('direction').value=a.direction;
+    form.elements.namedItem('threshold').value=String(a.threshold);
+    $('alert-editor-title').textContent='Изменить алерт';
+    $('alert-submit').textContent='Сохранить';
+    $('alert-cancel').hidden=false;
+    form.elements.namedItem('threshold').focus();
+  }
+  function alertHistory(a){
+    const dl=e('details'), summary=e('summary','История срабатываний');
+    const box=e('ul',undefined,'list');
+    dl.append(summary,box);let loaded=false;
+    dl.addEventListener('toggle',async()=>{
+      if(!dl.open||loaded)return;
+      loaded=true;
+      box.replaceChildren(e('li','Загружаю историю…','note'));
+      try{
+        const data=await request('/alerts/'+a.id+'/events');
+        const history=items(data);
+        box.replaceChildren();
+        for(const evt of history){
+          box.append(e('li',[date(evt.observed_at),dollars(evt.price),labels[evt.status]||'Неизвестно'].join(' · '),'note'));
         }
-        
-        function init() {
-            const initData = TG.initDataUnsafe;
-            if (initData && initData.user) {
-                userId = initData.user.id;
-                document.getElementById('user-info').textContent = 
-                    `@${initData.user.username || 'user'}`;
-            }
-            
-            setupTabs();
-            connectWebSocket();
-            loadDashboard();
-        }
-        
-        function setupTabs() {
-            document.querySelectorAll('.nav-tab').forEach(tab => {
-                tab.addEventListener('click', () => {
-                    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-                    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-                    
-                    tab.classList.add('active');
-                    document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
-                    
-                    if (tab.dataset.tab === 'wallet') loadBalances();
-                    if (tab.dataset.tab === 'activity') loadActivity();
-                });
-            });
-        }
-        
-        function connectWebSocket() {
-            const wsUrl = `${API_ORIGIN.replace(/^http/, 'ws')}/ws`;
-            ws = new WebSocket(wsUrl);
-            
-            ws.onopen = () => {
-                console.log('WebSocket connected');
-                if (userId) {
-                    ws.send(JSON.stringify({ type: 'auth', user_id: userId }));
-                }
-            };
-            
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                handleWebSocketMessage(data);
-            };
-            
-            ws.onclose = () => {
-                console.log('WebSocket disconnected, reconnecting...');
-                setTimeout(connectWebSocket, 5000);
-            };
-            
-            ws.onerror = (error) => {
-                console.error('WebSocket error:', error);
-            };
-        }
-        
-        function handleWebSocketMessage(data) {
-            switch (data.type) {
-                case 'trade_update':
-                    showNotification('Trade Update', `${data.status}: ${data.message}`);
-                    break;
-                case 'payment_update':
-                    showNotification('Payment', data.message);
-                    if (data.status === 'confirmed') {
-                        loadDashboard();
-                    }
-                    break;
-                case 'alert':
-                    showNotification('Alert', data.message);
-                    break;
-            }
-        }
-        
-        function showNotification(title, message) {
-            TG.showAlert(`${title}\n${message}`);
-        }
-        
-        async function loadDashboard() {
-            try {
-                const sub = await apiCall(`/subscription/status/${userId}`);
-                const stats = await apiCall(`/dashboard/summary/${userId}`);
-                
-                const statusEl = document.getElementById('subscription-status');
-                const detailsEl = document.getElementById('subscription-details');
-                
-                if (sub && sub.status === 'active') {
-                    statusEl.innerHTML = '<span class="status-badge active">Active</span>';
-                    document.getElementById('expiry-date').textContent = sub.expiry_date;
-                    detailsEl.classList.remove('hidden');
-                    document.getElementById('auth-required').classList.add('hidden');
-                    document.getElementById('main-app').classList.remove('hidden');
-                } else {
-                    statusEl.innerHTML = '<span class="status-badge inactive">Inactive</span>';
-                    document.getElementById('auth-required').classList.remove('hidden');
-                    document.getElementById('main-app').classList.add('hidden');
-                }
-                
-                document.getElementById('total-trades').textContent = stats.total_actions || 0;
-            } catch (error) {
-                console.error('Failed to load dashboard:', error);
-            }
-        }
-        
-        async function getQuote() {
-            const fromToken = document.getElementById('from-token').value;
-            const toToken = document.getElementById('to-token').value;
-            const amount = document.getElementById('trade-amount').value;
-            
-            if (!amount || parseFloat(amount) <= 0) {
-                showNotification('Error', 'Please enter a valid amount');
-                return;
-            }
-            
-            try {
-                const quote = await apiCall('/trading/quote', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        user_id: userId,
-                        dex: 'uniswap',
-                        network: 'arbitrum',
-                        from_token: fromToken,
-                        to_token: toToken,
-                        amount: amount,
-                        side: 'buy',
-                        order_type: 'market'
-                    })
-                });
-                
-                currentQuote = quote;
-                document.getElementById('quote-rate').textContent = `1 ${fromToken} = ${quote.price} ${toToken}`;
-                document.getElementById('quote-impact').textContent = `${quote.price_impact}%`;
-                document.getElementById('quote-gas').textContent = quote.estimated_gas;
-                document.getElementById('quote-result').classList.remove('hidden');
-            } catch (error) {
-                showNotification('Error', 'Failed to get quote');
-            }
-        }
-        
-        async function executeTrade() {
-            if (!currentQuote) return;
-            
-            try {
-                const result = await apiCall('/trading/execute', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        user_id: userId,
-                        dex: 'uniswap',
-                        network: 'arbitrum',
-                        from_token: document.getElementById('from-token').value,
-                        to_token: document.getElementById('to-token').value,
-                        amount: document.getElementById('trade-amount').value,
-                        side: 'buy',
-                        order_type: 'market',
-                        max_slippage: 2.0
-                    })
-                });
-                
-                if (result.success) {
-                    showNotification('Success', `Trade executed! Hash: ${result.transaction_hash?.slice(0, 16)}...`);
-                } else {
-                    showNotification('Error', result.error || 'Trade failed');
-                }
-            } catch (error) {
-                showNotification('Error', 'Failed to execute trade');
-            }
-        }
-        
-        async function loadBalances() {
-            const balancesEl = document.getElementById('balances');
-            balancesEl.innerHTML = '<div class="loading">Loading...</div>';
-            
-            try {
-                const balances = [
-                    { token: 'ETH', balance: '1.5', balance_usd: 3000 },
-                    { token: 'USDC', balance: '5000', balance_usd: 5000 }
-                ];
-                
-                balancesEl.innerHTML = balances.map(b => `
-                    <div class="balance-item">
-                        <div>
-                            <div class="balance-token">${b.token}</div>
-                            <div class="balance-amount">$${b.balance_usd}</div>
-                        </div>
-                        <div style="text-align: right;">
-                            <div class="balance-token">${b.balance}</div>
-                        </div>
-                    </div>
-                `).join('');
-                
-                document.getElementById('wallet-address').textContent = 
-                    '0x1234...abcd';
-            } catch (error) {
-                balancesEl.innerHTML = '<div class="error">Failed to load balances</div>';
-            }
-        }
-        
-        async function loadActivity() {
-            const activityEl = document.getElementById('activity-list');
-            activityEl.innerHTML = '<div class="loading">Loading...</div>';
-            
-            try {
-                const events = await apiCall(`/dashboard/events/${userId}?limit=20`);
-                
-                if (!events.events || events.events.length === 0) {
-                    activityEl.innerHTML = '<p style="color: var(--text-muted);">No activity yet</p>';
-                    return;
-                }
-                
-                activityEl.innerHTML = events.events.map(e => `
-                    <div class="activity-item">
-                        <div class="activity-info">
-                            <div class="activity-type">${e.action_type}</div>
-                            <div class="activity-time">${new Date(e.created_at).toLocaleString()}</div>
-                        </div>
-                        <div class="activity-status ${e.status}">${e.status}</div>
-                    </div>
-                `).join('');
-            } catch (error) {
-                activityEl.innerHTML = '<div class="error">Failed to load activity</div>';
-            }
-        }
-        
-        function showSubscribe() {
-            document.getElementById('subscribe-modal').classList.remove('hidden');
-        }
-        
-        function hideSubscribe() {
-            document.getElementById('subscribe-modal').classList.add('hidden');
-        }
-        
-        async function createInvoice() {
-            const network = document.getElementById('payment-network').value;
-            const token = document.getElementById('payment-token').value;
-            
-            try {
-                const invoice = await apiCall('/payment/invoice', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        user_id: userId,
-                        amount: '0.01',
-                        token: token,
-                        network: network
-                    })
-                });
-                
-                showNotification('Invoice Created', 
-                    `Send ${invoice.amount} ${invoice.token} to ${invoice.address.slice(0, 20)}...`);
-                hideSubscribe();
-            } catch (error) {
-                showNotification('Error', 'Failed to create invoice');
-            }
-        }
-        
-        async function connectWallet() {
-            if (window.ethereum) {
-                try {
-                    const accounts = await window.ethereum.request({ 
-                        method: 'eth_requestAccounts' 
-                    });
-                    localStorage.setItem('wallet_address', accounts[0]);
-                    showNotification('Wallet Connected', accounts[0].slice(0, 10) + '...');
-                    loadDashboard();
-                } catch (error) {
-                    showNotification('Error', 'Failed to connect wallet');
-                }
-            } else {
-                showNotification('Info', 'Wallet not found. Please install a wallet.');
-            }
-        }
-        
-        TG.ready();
-        init();
-    </script>
+        if(!history.length)box.append(e('li','Срабатываний пока нет.','note'));
+      }catch(err){
+        box.replaceChildren(e('li',err.message,'note'));
+        loaded=false;
+      }
+    });
+    return dl;
+  }
+  const labels={waiting:'Ожидает',paused:'На паузе',triggered:'Сработал',pending:'В очереди',sent:'Доставлено',failed:'Не доставлено'};
+  function showAlerts(data){
+    const box=$('alerts-items');box.replaceChildren();
+    const rows=items(data).filter(x=>hasSymbol(x.symbol)&&Number.isSafeInteger(x.id)&&x.id>0);
+    if(!rows.length){placeholder(box,'Алертов пока нет.');return;}
+    for(const a of rows){
+      const li=e('li',undefined,'card');const row=e('div',undefined,'row');
+      row.append(e('h3',a.symbol+' · '+(a.direction==='above'?'выше ':'ниже ')+dollars(a.threshold)),e('span',labels[a.status]||'Неизвестно','chip'));
+      li.append(row);
+      if(a.triggered_at||a.delivery_status){
+        const d=a.delivery_status?labels[a.delivery_status]||'Неизвестно':null;
+        li.append(e('p',[a.triggered_at?date(a.triggered_at):null,d].filter(Boolean).join(' · '),'note'));
+      }
+      const ops={waiting:['pause','Пауза'],paused:['resume','Возобновить'],triggered:['rearm','Отслеживать снова']};
+      const acts=e('div',undefined,'actions');
+      if(a.has_history)li.append(alertHistory(a));
+      if(!a.has_history&&['waiting','paused'].includes(a.status))acts.append(button('Изменить',()=>beginAlertEdit(a)));
+      const cmd=ops[a.status];
+      if(cmd)acts.append(button(cmd[1],()=>mutate(
+        ()=>request('/alerts/'+a.id,{method:'PATCH',body:{operation:cmd[0]}}),()=>load('alerts',true),'Статус алерта обновлён.')));
+      acts.append(button('Удалить',()=>mutate(
+        ()=>request('/alerts/'+a.id,{method:'DELETE'}),()=>load('alerts',true),'Алерт удалён.')));
+      li.append(acts);box.append(li);
+    }
+    controls(locked);
+  }
+  function showPortfolio(data){
+    const box=$('position-items');box.replaceChildren();
+    $('total-value').textContent=dollars(data?.total_value);
+    const rows=items(data).filter(x=>hasSymbol(x.symbol));
+    const noPrice=rows.some(x=>x.price==null),stale=rows.some(x=>x.stale);
+    $('portfolio-note').textContent=noPrice?'Для части позиций нет цены.':stale?'Часть цен устарела.':'';
+    if(!rows.length){placeholder(box,'Ручных записей пока нет.');return;}
+    for(const p of rows){
+      const li=e('li',undefined,'card'),row=e('div',undefined,'row');
+      row.append(e('h3',p.symbol),currencyChip(p));li.append(row);
+      const dl=e('dl',undefined,'values');
+      for(const [label,value] of [['Количество',number(p.quantity)],['Средняя цена',dollars(p.average_cost)],['Стоимость',dollars(p.value)],['Разница',dollars(p.pnl)]]){
+        const item=e('div');item.append(e('dt',label),e('dd',value));dl.append(item);
+      }
+      li.append(dl);
+      const acts=e('div',undefined,'actions');
+      acts.append(button('Изменить',()=>{
+        const f=$('position-form');
+        f.elements.symbol.value=p.symbol;f.elements.quantity.value=String(p.quantity);f.elements.average_cost.value=String(p.average_cost);f.elements.quantity.focus();
+      }),button('Удалить запись',()=>mutate(
+        ()=>request('/portfolio/'+p.symbol,{method:'DELETE'}),showPortfolio,'Запись удалена.')));
+      li.append(acts);box.append(li);
+    }
+    controls(locked);
+  }
+  const renderers={alerts:showAlerts,portfolio:showPortfolio};
+  async function load(target=view,quiet=false){
+    if(!accessToken)return;
+    const id=++serial[target],g=generation;
+    const latest=()=>id===serial[target]&&g===generation&&accessToken;
+    if(!quiet&&view===target)notice('Загружаем…');
+    try{
+      if(target==='market'){
+        const [market,watch]=await Promise.allSettled([request('/market'),request('/watchlist')]);
+        if(!latest())return;
+        if(market.status==='fulfilled')showMarket(market.value);else placeholder($('market-items'),'Цены недоступны.');
+        if(watch.status==='fulfilled')showWatch(watch.value);else placeholder($('watch-items'),'Избранное недоступно.');
+        const err=market.status==='rejected'?market.reason:watch.status==='rejected'?watch.reason:null;
+        if(err)throw err;
+      }else{
+        const data=await request('/'+target);
+        if(!latest())return;
+        renderers[target](data);
+      }
+      if(!quiet&&latest()&&view===target)notice();
+    }catch(err){
+      if(latest()&&view===target)notice(err.message,true);
+      if(quiet)throw err;
+    }
+  }
+  function changeView(name){
+    if(!views.includes(name))return;
+    view=name;
+    for(const x of views)$(x+'-view').hidden=x!==name;
+    for(const tab of tabs){
+      if(tab.dataset.view===name)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
+    }
+    void load(name);
+  }
+  function decimal(value,{zero=false}={}){
+    const s=String(value||'').trim().replace(',','.');
+    if(!/^[0-9]+(?:\.[0-9]+)?$/.test(s)||(!zero&&!/[1-9]/.test(s)))throw new Error(zero?'Введите число не меньше нуля.':'Введите число больше нуля.');
+    return s;
+  }
+  async function open(){
+    if(opening||accessToken)return;
+    if(typeof tg?.initData!=='string'||!tg.initData){
+      gate('Публичное демо','Личный обзор открывается в Telegram.');
+      window.location.replace(demo);
+      return;
+    }
+    opening=true;gate('Проверяем доступ','Подтверждаем вход через Telegram.');
+    try{
+      const data=await request('/session',{method:'POST',session:true,body:{init_data:tg.initData}});
+      if(typeof data.access_token!=='string'||!data.access_token||!Number.isInteger(data.expires_in)||data.expires_in<=0){
+        throw new RequestError(0,'Не удалось подтвердить сессию.');
+      }
+      const ttl=data.expires_in*1000;
+      accessToken=data.access_token;expiry=Date.now()+ttl;expiryTimer=setTimeout(()=>endSession(401),Math.min(ttl,2147483647));
+      $('gate').hidden=true;$('pilot').hidden=false;
+      changeView(view);
+    }catch(err){
+      gate(err.status===403?'Доступ ограничен':'Не удалось открыть пилот',
+        err.status===401?'Срок данных Telegram истёк. Закройте Mini App и откройте его снова.':err.message,err.status!==401&&err.status!==403);
+    }finally{opening=false;}
+  }
+  for(const t of tabs)t.addEventListener('click',()=>changeView(t.dataset.view));
+  $('refresh').addEventListener('click',()=>void load('market'));
+  $('retry').addEventListener('click',()=>void open());
+  $('alert-cancel').addEventListener('click',resetAlertForm);
+  $('alert-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const f=new FormData(event.currentTarget);
+    try{
+      const symbol=f.get('symbol'),direction=f.get('direction'),threshold=decimal(f.get('threshold'));
+      if(!hasSymbol(symbol)||!['above','below'].includes(direction))return;
+      const id=editingAlert;
+      void mutate(()=>request(id?'/alerts/'+id:'/alerts',{method:id?'PUT':'POST',body:{symbol,direction,threshold}}),
+        async()=>{resetAlertForm();await load('alerts',true);},'Алерт сохранён.');
+    }catch(err){notice(err.message,true);}
+  });
+  $('position-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const f=new FormData(event.currentTarget);
+    try{
+      const symbol=f.get('symbol'),quantity=decimal(f.get('quantity')),average_cost=decimal(f.get('average_cost'),{zero:true});
+      if(!hasSymbol(symbol))return;
+      void mutate(()=>request('/portfolio/'+symbol,{method:'PUT',body:{quantity,average_cost}}),data=>{
+        showPortfolio(data);$('position-form').reset();
+      },'Запись сохранена.');
+    }catch(err){notice(err.message,true);}
+  });
+  window.addEventListener('pagehide',()=>{active.abort();clearTimeout(expiryTimer);accessToken=null;});
+  window.addEventListener('pageshow',event=>{if(event.persisted)window.location.reload();});
+  try{tg?.ready?.();}catch{}
+  void open();
+});
+</script>
 </body>
 </html>

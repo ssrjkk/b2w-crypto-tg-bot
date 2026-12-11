@@ -1,0 +1,130 @@
+"""Optional Chromium acceptance with the real local API and no external services."""
+
+import hashlib
+import hmac
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import urlencode
+import uvicorn
+from playwright.sync_api import sync_playwright, expect
+from app.pilot.server import Config, create_app
+from app.pilot.store import Store
+
+root = Path(__file__).resolve().parents[1]
+token = "999999:browser-test-only"
+secret = "offline-browser-test-secret-only-abcdefghijklmnopqrstuvwxyz"
+fixture_dir = tempfile.TemporaryDirectory(prefix="b2w-pilot-smoke-")
+db = str(Path(fixture_dir.name) / "pilot.db")
+sock = socket.socket()
+sock.bind(("127.0.0.1", 0))
+port = sock.getsockname()[1]
+base = f"http://127.0.0.1:{port}"
+cfg = Config(True, db, token, secret, frozenset({101, 202}))
+server = uvicorn.Server(
+    uvicorn.Config(
+        create_app(cfg), host="127.0.0.1", port=port, log_level="error", access_log=False
+    )
+)
+thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+thread.start()
+for _ in range(100):
+    if server.started:
+        break
+    time.sleep(0.05)
+assert server.started
+
+
+def fixture(uid):
+    data = {"auth_date": str(int(time.time())), "user": json.dumps({"id": uid})}
+    lines = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+    key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    data["hash"] = hmac.new(key, lines.encode(), hashlib.sha256).hexdigest()
+    return urlencode(data)
+
+
+try:
+    stamp = int(time.time()) - 20
+    store = Store(db)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.getenv("B2W_TEST_CHROMIUM"),
+            args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+            headless=True,
+        )
+        for n, (width, uid) in enumerate([(390, 101), (1280, 202)]):
+            ctx = browser.new_context(viewport={"width": width, "height": 850})
+            ctx.add_init_script(
+                "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(uid)) + "}};"
+            )
+
+            def route(r):
+                url = r.request.url
+                prefix = "https://ssrjkk.github.io/b2w-crypto-tg-bot/assets/type/"
+                if url.startswith(prefix):
+                    name = url[len(prefix) :]
+                    ext = name.split(".")[-1]
+                    return r.fulfill(
+                        body=(root / "docs/assets/type" / name).read_bytes(),
+                        content_type="font/woff2" if ext == "woff2" else "text/css",
+                        headers={"Access-Control-Allow-Origin": "*"},
+                    )
+                if url.startswith(base + "/"):
+                    return r.continue_()
+                return r.abort()
+
+            ctx.route("**/*", route)
+            page = ctx.new_page()
+            failures = []
+            page.on("pageerror", lambda e: failures.append(str(e)))
+            store.ingest_quote("BTC", Decimal("99"), stamp + n * 4, int(time.time()))
+            page.goto(base + "/mini-app/")
+            expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            expect(page.get_by_role("button", name="BTC в избранном")).to_be_visible()
+            page.get_by_role("button", name="BTC в избранном").click()
+            expect(page.get_by_role("button", name="BTC в избранном")).to_have_attribute(
+                "aria-pressed", "true"
+            )
+            page.get_by_role("button", name="Алерты", exact=True).click()
+            page.get_by_label("Порог, USD").fill("102")
+            page.get_by_role("button", name="Создать алерт").click()
+            expect(page.get_by_role("heading", name="BTC · выше 102 USD")).to_be_visible()
+            page.get_by_role("button", name="Изменить", exact=True).click()
+            page.get_by_label("Порог, USD").fill("100")
+            page.get_by_role("button", name="Сохранить", exact=True).click()
+            expect(page.get_by_text("BTC · выше 100 USD", exact=True)).to_be_visible()
+            assert (
+                store.ingest_quote("BTC", Decimal("101"), stamp + n * 4 + 1, int(time.time())) == 1
+            )
+            page.get_by_role("button", name="Рынок", exact=True).click()
+            page.get_by_role("button", name="Алерты", exact=True).click()
+            expect(page.get_by_text("Сработал", exact=True)).to_be_visible()
+            page.get_by_text("История срабатываний", exact=True).click()
+            expect(page.locator("details").get_by_text("101 USD", exact=False)).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.get_by_role("button", name="Портфель", exact=True).click()
+            page.get_by_label("Количество").fill("2")
+            page.get_by_label("Средняя цена, USD").fill("90")
+            page.get_by_role("button", name="Сохранить запись").click()
+            expect(page.locator("#total-value")).to_have_text("202 USD")
+            assert not failures, failures
+            if out := os.getenv("B2W_TEST_SCREENSHOTS"):
+                target = Path(out)
+                target.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=target / f"b2w-pilot-{width}.png", full_page=True)
+            print(
+                width,
+                "px: live local API + signed fixture + watchlist + alert edit/crossing/history",
+                flush=True,
+            )
+            ctx.close()
+        browser.close()
+finally:
+    server.should_exit = True
+    thread.join(timeout=8)
+    fixture_dir.cleanup()

@@ -1,0 +1,341 @@
+"""Isolated pilot ASGI app. No legacy trade, wallet or payment routes."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Literal
+from urllib.parse import parse_qsl
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from app.pilot.store import AlertConflict, MissingAlert, Store, bounded_decimal
+
+Symbol = Literal["BTC", "ETH"]
+Direction = Literal["above", "below"]
+Operation = Literal["pause", "resume", "rearm"]
+_SESSION_TTL = 1800
+_INIT_MAX_AGE = 300
+_MAX_USERS = 50
+_MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
+
+
+@dataclass(frozen=True)
+class Config:
+    enabled: bool
+    database: str
+    bot_token: str = field(repr=False)
+    session_secret: str = field(repr=False)
+    allowlist: frozenset[int]
+
+    def ready(self) -> bool:
+        return (
+            self.enabled
+            and bool(self.bot_token)
+            and len(self.session_secret) >= 32
+            and self.session_secret != self.bot_token
+            and 0 < len(self.allowlist) <= _MAX_USERS
+            and all(0 < user < 2**52 for user in self.allowlist)
+        )
+
+
+def config_from_env() -> Config:
+    ids = [s.strip() for s in os.getenv("B2W_PILOT_TELEGRAM_IDS", "").split(",") if s.strip()]
+    try:
+        allowlist = frozenset(map(int, ids)) if len(ids) <= _MAX_USERS else frozenset()
+    except ValueError:
+        allowlist = frozenset()
+    return Config(
+        enabled=os.getenv("B2W_PILOT_ENABLED", "").lower() in ("1", "true"),
+        database=os.getenv("B2W_PILOT_DB", "data/b2w-pilot.sqlite3"),
+        bot_token=os.getenv("B2W_PILOT_BOT_TOKEN", ""),
+        session_secret=os.getenv("B2W_PILOT_SESSION_SECRET", ""),
+        allowlist=allowlist,
+    )
+
+
+class InitData(BaseModel):
+    init_data: str = Field(min_length=1, max_length=8192)
+
+
+class NewAlert(BaseModel):
+    symbol: Symbol
+    direction: Direction
+    threshold: str = Field(max_length=40)
+
+
+class AlertAction(BaseModel):
+    operation: Operation
+
+
+class Position(BaseModel):
+    quantity: str = Field(max_length=40)
+    average_cost: str = Field(max_length=40)
+
+
+def telegram_user(init_data: str, bot_token: str, now: int) -> int | None:
+    """Validate Telegram's signed launch data; never use the unsafe JS projection."""
+    try:
+        fields = parse_qsl(
+            init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=30
+        )
+        data = dict(fields)
+        if len(data) != len(fields):
+            return None
+        signature = data.pop("hash")
+        if len(signature) != 64:
+            return None
+        payload = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
+        signing_key = hmac.digest(b"WebAppData", bot_token.encode(), "sha256")
+        expected = hmac.new(signing_key, payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return None
+        issued_at = int(data["auth_date"])
+        if not now - _INIT_MAX_AGE <= issued_at <= now + 30:
+            return None
+        user = json.loads(data["user"])
+        user_id = user.get("id") if isinstance(user, dict) else None
+        return user_id if type(user_id) is int and 0 < user_id < 2**52 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _iso(ts: int | None) -> str | None:
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat() if ts is not None else None
+
+
+def _alert_json(item: dict) -> dict:
+    return {**item, "triggered_at": _iso(item["triggered_at"])}
+
+
+def _amount(raw: str, *, zero: bool = False):
+    try:
+        return bounded_decimal(raw, zero=zero)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def get_store(request: Request) -> Store:
+    store = getattr(request.app.state, "store", None)
+    if store is None:
+        raise HTTPException(503, "Pilot unavailable")
+    return store
+
+
+def now(request: Request) -> int:
+    return int(request.app.state.clock())
+
+
+def digest(value: str, request: Request) -> str:
+    cfg = request.app.state.config
+    return hmac.new(cfg.session_secret.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def own_user(request: Request, authorization: str | None = Header(default=None)) -> int:
+    store = get_store(request)
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Session required")
+    token = authorization[7:]
+    if not 30 <= len(token) <= 72:
+        raise HTTPException(401, "Session required")
+    uid = store.session_user(digest(token, request), now(request))
+    if uid is None:
+        raise HTTPException(401, "Session expired")
+    if uid not in request.app.state.config.allowlist:
+        raise HTTPException(403, "Pilot access is not enabled for this account")
+    return uid
+
+
+routes = APIRouter()
+
+
+@routes.get("/health/live")
+def live():
+    return {"status": "ok"}
+
+
+@routes.get("/health/ready")
+def ready(request: Request):
+    get_store(request).market(now(request))
+    return {"status": "ready"}
+
+
+@routes.get("/mini-app/")
+def mini_app():
+    return FileResponse(_MINI_APP, headers={"Cache-Control": "no-cache"})
+
+
+@routes.post("/api/pilot/session")
+def session(body: InitData, request: Request):
+    store = get_store(request)
+    cfg = request.app.state.config
+    timestamp = now(request)
+    uid = telegram_user(body.init_data, cfg.bot_token, timestamp)
+    if uid is None:
+        raise HTTPException(401, "Telegram session could not be verified")
+    if uid not in cfg.allowlist:
+        raise HTTPException(403, "Pilot access is not enabled for this account")
+    token = secrets.token_urlsafe(32)
+    store.start_session(digest(token, request), uid, timestamp + _SESSION_TTL, timestamp)
+    return {"access_token": token, "expires_in": _SESSION_TTL}
+
+
+@routes.get("/api/pilot/market")
+def market(request: Request, _uid: int = Depends(own_user)):
+    items = get_store(request).market(now(request))
+    return {"items": [{**item, "observed_at": _iso(item["observed_at"])} for item in items]}
+
+
+@routes.get("/api/pilot/watchlist")
+def watchlist(request: Request, uid: int = Depends(own_user)):
+    return {"symbols": get_store(request).watchlist(uid)}
+
+
+@routes.put("/api/pilot/watchlist/{symbol}")
+def add_watch(symbol: Symbol, request: Request, uid: int = Depends(own_user)):
+    return {"symbols": get_store(request).change_watchlist(uid, symbol, True)}
+
+
+@routes.delete("/api/pilot/watchlist/{symbol}")
+def remove_watch(symbol: Symbol, request: Request, uid: int = Depends(own_user)):
+    return {"symbols": get_store(request).change_watchlist(uid, symbol, False)}
+
+
+@routes.get("/api/pilot/alerts")
+def alerts(request: Request, uid: int = Depends(own_user)):
+    return {"items": [_alert_json(item) for item in get_store(request).alerts(uid)]}
+
+
+@routes.post("/api/pilot/alerts", status_code=201)
+def create_alert(body: NewAlert, request: Request, uid: int = Depends(own_user)):
+    try:
+        alert = get_store(request).create_alert(
+            uid, body.symbol, body.direction, _amount(body.threshold), now(request)
+        )
+    except AlertConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _alert_json(alert)
+
+
+@routes.patch("/api/pilot/alerts/{item_id}")
+def change_alert(item_id: int, body: AlertAction, request: Request, uid: int = Depends(own_user)):
+    try:
+        alert = get_store(request).change_alert(uid, item_id, body.operation, now(request))
+    except MissingAlert as exc:
+        raise HTTPException(404, "Alert not found") from exc
+    except AlertConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _alert_json(alert)
+
+
+@routes.put("/api/pilot/alerts/{item_id}")
+def edit_alert(item_id: int, body: NewAlert, request: Request, uid: int = Depends(own_user)):
+    try:
+        alert = get_store(request).edit_alert(
+            uid, item_id, body.symbol, body.direction, _amount(body.threshold), now(request)
+        )
+    except MissingAlert as exc:
+        raise HTTPException(404, "Алерт не найден") from exc
+    except AlertConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _alert_json(alert)
+
+
+@routes.delete("/api/pilot/alerts/{item_id}")
+def delete_alert(item_id: int, request: Request, uid: int = Depends(own_user)):
+    try:
+        get_store(request).delete_alert(uid, item_id)
+    except MissingAlert as exc:
+        raise HTTPException(404, "Alert not found") from exc
+    except AlertConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"deleted": True}
+
+
+@routes.get("/api/pilot/alerts/{item_id}/events")
+def alert_events(item_id: int, request: Request, uid: int = Depends(own_user)):
+    try:
+        rows = get_store(request).alert_events(uid, item_id)
+    except MissingAlert as exc:
+        raise HTTPException(404, "Alert not found") from exc
+    return {
+        "items": [
+            {
+                **row,
+                "observed_at": _iso(row["observed_at"]),
+                "finished_at": _iso(row["finished_at"]),
+            }
+            for row in rows
+        ]
+    }
+
+
+@routes.get("/api/pilot/portfolio")
+def portfolio(request: Request, uid: int = Depends(own_user)):
+    return get_store(request).portfolio(uid, now(request))
+
+
+@routes.put("/api/pilot/portfolio/{symbol}")
+def put_position(symbol: Symbol, body: Position, request: Request, uid: int = Depends(own_user)):
+    store = get_store(request)
+    store.change_position(
+        uid, symbol, _amount(body.quantity), _amount(body.average_cost, zero=True)
+    )
+    return store.portfolio(uid, now(request))
+
+
+@routes.delete("/api/pilot/portfolio/{symbol}")
+def delete_position(symbol: Symbol, request: Request, uid: int = Depends(own_user)):
+    store = get_store(request)
+    store.change_position(uid, symbol, None, None)
+    return store.portfolio(uid, now(request))
+
+
+def create_app(config: Config | None = None, clock: Callable[[], float] = time.time) -> FastAPI:
+    cfg = config or config_from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.store = Store(cfg.database) if cfg.ready() else None
+        yield
+
+    app = FastAPI(
+        title="B2W closed monitoring pilot",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
+
+    app.state.config = cfg
+    app.state.clock = clock
+    app.include_router(routes)
+
+    @app.middleware("http")
+    async def response_headers(request: Request, call_next):
+        result = await call_next(request)
+        result.headers["X-Content-Type-Options"] = "nosniff"
+        result.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith("/api/pilot/"):
+            result.headers["Cache-Control"] = "no-store"
+        return result
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, _exc: RequestValidationError):
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    return app
+
+
+app = create_app()

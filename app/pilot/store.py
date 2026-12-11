@@ -1,0 +1,414 @@
+"""Pilot SQLite persistence. Mutations serialize and use one transaction."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation, localcontext
+from pathlib import Path
+from typing import Iterator
+
+SYMBOLS = ("BTC", "ETH")
+MAX_QUOTE_AGE = 300
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS quotes (
+    symbol TEXT PRIMARY KEY, price TEXT NOT NULL, observed_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS watchlist (
+    user_id INTEGER NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(user_id, symbol)
+);
+CREATE TABLE IF NOT EXISTS positions (
+    user_id INTEGER NOT NULL, symbol TEXT NOT NULL, quantity TEXT NOT NULL,
+    average_cost TEXT NOT NULL, PRIMARY KEY(user_id, symbol)
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, symbol TEXT NOT NULL,
+    direction TEXT NOT NULL, threshold TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
+    baseline INTEGER, triggered_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS pilot_alert_owner ON alerts(user_id, id);
+CREATE INDEX IF NOT EXISTS pilot_alert_symbol ON alerts(symbol, status);
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+    price TEXT NOT NULL, observed_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    claimed_at INTEGER, finished_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS pilot_delivery_state ON deliveries(status, id);
+CREATE INDEX IF NOT EXISTS pilot_delivery_alert ON deliveries(alert_id, id);
+CREATE TABLE IF NOT EXISTS sessions (
+    digest TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL
+);
+"""
+
+
+class MissingAlert(LookupError):
+    """No alert with that ID for the current user."""
+
+
+class AlertConflict(ValueError):
+    """A state transition is not valid for that alert."""
+
+
+def bounded_decimal(raw: str | Decimal, *, zero: bool = False, places: int = 8) -> Decimal:
+    try:
+        if len(str(raw)) > 42:
+            raise ValueError("Invalid amount")
+        value = Decimal(raw)
+    except (InvalidOperation, TypeError) as exc:
+        raise ValueError("Invalid amount") from exc
+    if (
+        not value.is_finite()
+        or not Decimal(0) <= value <= Decimal("1000000000000")
+        or (not zero and not value)
+    ):
+        raise ValueError("Amount out of range")
+    if value.as_tuple().exponent < -places:
+        raise ValueError(f"Use up to {places} decimal places")
+    return value
+
+
+def number_text(value: Decimal) -> str:
+    return format(value, "f")
+
+
+def is_fresh(observed_at: int, now: int) -> bool:
+    return 0 < observed_at <= now and now - observed_at <= MAX_QUOTE_AGE
+
+
+def _condition(direction: str, threshold: str, price: Decimal) -> bool:
+    return price >= Decimal(threshold) if direction == "above" else price <= Decimal(threshold)
+
+
+class Store:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connection() as con:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.executescript(_SCHEMA)
+
+    @contextmanager
+    def _connection(self, write: bool = False) -> Iterator[sqlite3.Connection]:
+        con = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        con.row_factory = sqlite3.Row
+        try:
+            con.execute("PRAGMA foreign_keys=ON")
+            if write:
+                con.execute("BEGIN IMMEDIATE")
+            yield con
+            if write:
+                con.commit()
+        except BaseException:
+            if write:
+                con.rollback()
+            raise
+        finally:
+            con.close()
+
+    def start_session(self, digest: str, user_id: int, expires_at: int, now: int) -> None:
+        with self._connection(True) as con:
+            con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+            con.execute(
+                "INSERT INTO sessions (digest, user_id, expires_at) VALUES (?, ?, ?)",
+                (digest, user_id, expires_at),
+            )
+
+    def session_user(self, digest: str, now: int) -> int | None:
+        with self._connection() as con:
+            row = con.execute(
+                "SELECT user_id FROM sessions WHERE digest=? AND expires_at>?", (digest, now)
+            ).fetchone()
+        return int(row["user_id"]) if row else None
+
+    def market(self, now: int) -> list[dict]:
+        with self._connection() as con:
+            quotes = {row["symbol"]: row for row in con.execute("SELECT * FROM quotes")}
+        return [
+            {
+                "symbol": symbol,
+                "source": "CoinGecko",
+                "price": quotes[symbol]["price"] if symbol in quotes else None,
+                "observed_at": quotes[symbol]["observed_at"] if symbol in quotes else None,
+                "stale": symbol not in quotes or not is_fresh(quotes[symbol]["observed_at"], now),
+            }
+            for symbol in SYMBOLS
+        ]
+
+    def watchlist(self, user: int) -> list[str]:
+        with self._connection() as con:
+            return [
+                r["symbol"]
+                for r in con.execute(
+                    "SELECT symbol FROM watchlist WHERE user_id=? ORDER BY symbol", (user,)
+                )
+            ]
+
+    def change_watchlist(self, user: int, symbol: str, keep: bool) -> list[str]:
+        with self._connection(True) as con:
+            if keep:
+                con.execute("INSERT OR IGNORE INTO watchlist VALUES (?, ?)", (user, symbol))
+            else:
+                con.execute("DELETE FROM watchlist WHERE user_id=? AND symbol=?", (user, symbol))
+        return self.watchlist(user)
+
+    def portfolio(self, user: int, now: int) -> dict:
+        market = {row["symbol"]: row for row in self.market(now)}
+        with self._connection() as con:
+            positions = con.execute(
+                "SELECT symbol, quantity, average_cost FROM positions WHERE user_id=? ORDER BY symbol",
+                (user,),
+            ).fetchall()
+        items, total, complete = [], Decimal(0), bool(positions)
+        for row in positions:
+            data = dict(row)
+            quote = market[data["symbol"]]
+            value = pnl = None
+            if not quote["stale"] and quote["price"] is not None:
+                quantity = Decimal(data["quantity"])
+                with localcontext() as ctx:
+                    ctx.prec = 60
+                    value = Decimal(quote["price"]) * quantity
+                    pnl = value - Decimal(data["average_cost"]) * quantity
+                    total += value
+            else:
+                complete = False
+            items.append(
+                {
+                    **data,
+                    "price": quote["price"],
+                    "value": number_text(value) if value is not None else None,
+                    "pnl": number_text(pnl) if pnl is not None else None,
+                    "stale": quote["stale"],
+                }
+            )
+        return {"items": items, "total_value": number_text(total) if complete else None}
+
+    def change_position(
+        self, user: int, symbol: str, quantity: Decimal | None, cost: Decimal | None
+    ) -> None:
+        with self._connection(True) as con:
+            if quantity is None or cost is None:
+                con.execute("DELETE FROM positions WHERE user_id=? AND symbol=?", (user, symbol))
+                return
+            con.execute(
+                """INSERT INTO positions VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id, symbol) DO UPDATE SET
+                  quantity=excluded.quantity, average_cost=excluded.average_cost""",
+                (user, symbol, number_text(quantity), number_text(cost)),
+            )
+
+    def _alert_select(
+        self, con: sqlite3.Connection, user: int, item_id: int | None = None
+    ) -> list[dict]:
+        sql = """SELECT a.id, a.symbol, a.direction, a.threshold, a.status, a.triggered_at,
+                      EXISTS(SELECT 1 FROM deliveries d WHERE d.alert_id=a.id) AS has_history,
+                      (SELECT d.status FROM deliveries d WHERE d.alert_id=a.id ORDER BY d.id DESC LIMIT 1)
+                        AS delivery_status
+                 FROM alerts a WHERE a.user_id=?"""
+        params = (user,) if item_id is None else (user, item_id)
+        if item_id is not None:
+            sql += " AND a.id=?"
+        items = [dict(row) for row in con.execute(sql + " ORDER BY a.id DESC", params)]
+        for item in items:
+            item["has_history"] = bool(item["has_history"])
+            if item["status"] != "triggered":
+                item["delivery_status"] = None
+            elif item["delivery_status"] == "sending":
+                item["delivery_status"] = "pending"
+        return items
+
+    def alerts(self, user: int) -> list[dict]:
+        with self._connection() as con:
+            return self._alert_select(con, user)
+
+    def _baseline(
+        self, con: sqlite3.Connection, symbol: str, direction: str, threshold: str, now: int
+    ):
+        quote = con.execute(
+            "SELECT price, observed_at FROM quotes WHERE symbol=?", (symbol,)
+        ).fetchone()
+        if not quote or not is_fresh(quote["observed_at"], now):
+            return None
+        return int(_condition(direction, threshold, Decimal(quote["price"])))
+
+    def create_alert(
+        self, user: int, symbol: str, direction: str, threshold: Decimal, now: int
+    ) -> dict:
+        with self._connection(True) as con:
+            count = con.execute("SELECT COUNT(*) FROM alerts WHERE user_id=?", (user,)).fetchone()[
+                0
+            ]
+            if count >= 20:
+                raise AlertConflict("Alert limit reached")
+            amount = number_text(threshold)
+            baseline = self._baseline(con, symbol, direction, amount, now)
+            cur = con.execute(
+                "INSERT INTO alerts (user_id,symbol,direction,threshold,baseline) VALUES (?,?,?,?,?)",
+                (user, symbol, direction, amount, baseline),
+            )
+            return self._alert_select(con, user, cur.lastrowid)[0]
+
+    def change_alert(self, user: int, item_id: int, operation: str, now: int) -> dict:
+        table = {
+            "pause": ("waiting", "paused"),
+            "resume": ("paused", "waiting"),
+            "rearm": ("triggered", "waiting"),
+        }
+        previous, new = table[operation]
+        with self._connection(True) as con:
+            a = con.execute(
+                "SELECT * FROM alerts WHERE user_id=? AND id=?", (user, item_id)
+            ).fetchone()
+            if not a:
+                raise MissingAlert
+            if a["status"] != previous:
+                raise AlertConflict("Invalid alert state")
+            if operation == "rearm":
+                delivery = con.execute(
+                    "SELECT status FROM deliveries WHERE alert_id=? ORDER BY id DESC LIMIT 1",
+                    (item_id,),
+                ).fetchone()
+                if delivery and delivery["status"] in ("pending", "sending"):
+                    raise AlertConflict("Wait for delivery to finish")
+            baseline = (
+                None
+                if new == "paused"
+                else self._baseline(con, a["symbol"], a["direction"], a["threshold"], now)
+            )
+            con.execute(
+                "UPDATE alerts SET status=?, baseline=?, triggered_at=NULL WHERE id=? AND user_id=?",
+                (new, baseline, item_id, user),
+            )
+            return self._alert_select(con, user, item_id)[0]
+
+    def edit_alert(
+        self, user: int, item_id: int, symbol: str, direction: str, threshold: Decimal, now: int
+    ) -> dict:
+        with self._connection(True) as con:
+            alert = con.execute(
+                "SELECT status FROM alerts WHERE id=? AND user_id=?", (item_id, user)
+            ).fetchone()
+            if not alert:
+                raise MissingAlert
+            has_history = con.execute(
+                "SELECT 1 FROM deliveries WHERE alert_id=? LIMIT 1", (item_id,)
+            ).fetchone()
+            if has_history:
+                raise AlertConflict("Создайте новый алерт, чтобы сохранить историю этого")
+            amount = number_text(threshold)
+            base = (
+                self._baseline(con, symbol, direction, amount, now)
+                if alert["status"] == "waiting"
+                else None
+            )
+            con.execute(
+                "UPDATE alerts SET symbol=?,direction=?,threshold=?,baseline=? WHERE id=? AND user_id=?",
+                (symbol, direction, amount, base, item_id, user),
+            )
+            return self._alert_select(con, user, item_id)[0]
+
+    def delete_alert(self, user: int, item_id: int) -> None:
+        with self._connection(True) as con:
+            in_flight = con.execute(
+                """SELECT 1 FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+                WHERE a.id=? AND a.user_id=? AND d.status='sending'""",
+                (item_id, user),
+            ).fetchone()
+            if in_flight:
+                raise AlertConflict("Wait for delivery to finish")
+            cur = con.execute("DELETE FROM alerts WHERE id=? AND user_id=?", (item_id, user))
+            if not cur.rowcount:
+                raise MissingAlert
+
+    def alert_events(self, user: int, item_id: int) -> list[dict]:
+        with self._connection() as con:
+            if not self._alert_select(con, user, item_id):
+                raise MissingAlert
+            return [
+                dict(r)
+                for r in con.execute(
+                    """SELECT d.id,d.price,d.observed_at,d.finished_at,
+                   CASE WHEN d.status='sending' THEN 'pending' ELSE d.status END AS status
+                   FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+                   WHERE a.id=? AND a.user_id=? ORDER BY d.id DESC LIMIT 100""",
+                    (item_id, user),
+                )
+            ]
+
+    def ingest_quote(self, symbol: str, price: Decimal, observed_at: int, now: int) -> int:
+        if symbol not in SYMBOLS or not is_fresh(observed_at, now):
+            return 0
+        price = bounded_decimal(price, places=20)
+        with self._connection(True) as con:
+            previous = con.execute(
+                "SELECT observed_at FROM quotes WHERE symbol=?", (symbol,)
+            ).fetchone()
+            if previous and previous["observed_at"] >= observed_at:
+                return 0
+            con.execute(
+                """INSERT INTO quotes VALUES (?, ?, ?) ON CONFLICT(symbol)
+                DO UPDATE SET price=excluded.price, observed_at=excluded.observed_at""",
+                (symbol, number_text(price), observed_at),
+            )
+            alerts = con.execute(
+                "SELECT id,direction,threshold,baseline FROM alerts WHERE symbol=? AND status='waiting'",
+                (symbol,),
+            ).fetchall()
+            triggered = 0
+            for row in alerts:
+                active = _condition(row["direction"], row["threshold"], price)
+                if (
+                    row["baseline"] == 0
+                    and active
+                    and previous
+                    and is_fresh(previous["observed_at"], now)
+                ):
+                    con.execute(
+                        "UPDATE alerts SET status='triggered', triggered_at=?, baseline=1 WHERE id=?",
+                        (observed_at, row["id"]),
+                    )
+                    con.execute(
+                        "INSERT INTO deliveries (alert_id, price, observed_at) VALUES (?, ?, ?)",
+                        (row["id"], number_text(price), observed_at),
+                    )
+                    triggered += 1
+                else:
+                    con.execute("UPDATE alerts SET baseline=? WHERE id=?", (int(active), row["id"]))
+            return triggered
+
+    def claim_delivery(self, now: int, allowed_user_ids: frozenset[int]) -> dict | None:
+        if not allowed_user_ids:
+            return None
+        placeholders = ",".join("?" for _ in allowed_user_ids)
+        with self._connection(True) as con:
+            con.execute(
+                "UPDATE deliveries SET status='failed',finished_at=? WHERE status='pending' AND observed_at<?",
+                (now, now - MAX_QUOTE_AGE),
+            )
+            sql = f"""SELECT d.id,d.alert_id,d.price,d.observed_at,a.user_id,a.symbol,a.threshold,a.direction
+                    FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+                    WHERE d.status='pending' AND a.user_id IN ({placeholders})
+                    ORDER BY d.id LIMIT 1"""
+            row = con.execute(sql, tuple(allowed_user_ids)).fetchone()
+            if row is None:
+                return None
+            con.execute(
+                "UPDATE deliveries SET status='sending',claimed_at=? WHERE id=?", (now, row["id"])
+            )
+            return dict(row)
+
+    def finish_delivery(self, item_id: int, status: str, now: int) -> None:
+        if status not in ("sent", "failed"):
+            raise ValueError("Invalid delivery status")
+        with self._connection(True) as con:
+            con.execute(
+                "UPDATE deliveries SET status=?,finished_at=? WHERE id=? AND status='sending'",
+                (status, now, item_id),
+            )
+
+    def reap_uncertain(self, now: int) -> None:
+        with self._connection(True) as con:
+            con.execute(
+                "UPDATE deliveries SET status='failed',finished_at=? WHERE status='sending' AND claimed_at<=?",
+                (now, now - MAX_QUOTE_AGE),
+            )
