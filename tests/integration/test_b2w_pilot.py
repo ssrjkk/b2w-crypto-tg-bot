@@ -221,8 +221,8 @@ def test_portfolio_csv_is_private_and_drops_stale_valuations(tmp_path):
         owner = login(client, 101, moment[0])
         other = login(client, 202, moment[0])
         store = Store(db)
-        store.change_position(101, "BTC", Decimal("0.00123456"), Decimal("110"))
-        store.change_position(202, "ETH", Decimal("8"), Decimal("1000"))
+        store.change_position(101, "BTC", Decimal("0.00123456"), Decimal("110"), moment[0])
+        store.change_position(202, "ETH", Decimal("8"), Decimal("1000"), moment[0])
         store.ingest_quote("BTC", Decimal("100"), moment[0], moment[0])
         exported = client.get(path, headers=owner)
         assert exported.status_code == 200
@@ -270,3 +270,119 @@ def test_market_history_buckets_retention_and_restart(tmp_path):
         moment[0] = first + 86_431
         auth = login(client, 101, moment[0])
         assert [r["price"] for r in client.get(path, headers=auth).json()["items"]] == ["103"]
+
+
+def test_journal_records_changes_once_and_keeps_accounts_separate(tmp_path):
+    from csv import DictReader
+
+    stamp = [1_800_000_000]
+    db = tmp_path / "journal.db"
+    cfg = Config(True, str(db), TOKEN, SECRET, IDS)
+    with TestClient(create_app(cfg, lambda: stamp[0])) as client:
+        url = "/api/pilot/portfolio/history"
+        csv_url = url + ".csv"
+        for path in (url, csv_url):
+            assert client.get(path).status_code == 401
+        owner = login(client, 101, stamp[0])
+        other = login(client, 202, stamp[0])
+        btc = "/api/pilot/portfolio/BTC"
+        assert client.delete(btc, headers=owner).status_code == 200
+        for position in (("1", "40"), ("1.00", "40.00"), ("2", "48")):
+            assert (
+                client.put(
+                    btc, headers=owner, json={"quantity": position[0], "average_cost": position[1]}
+                ).status_code
+                == 200
+            )
+        stamp[0] += 1
+        assert client.delete(btc, headers=owner).status_code == 200
+        assert client.delete(btc, headers=owner).status_code == 200
+        rows = client.get(url, headers=owner).json()["items"]
+        assert [row["action"] for row in rows] == ["removed", "updated", "added"]
+        assert [(r["prior_quantity"], r["quantity"]) for r in rows] == [
+            ("2", None),
+            ("1", "2"),
+            (None, "1"),
+        ]
+        assert rows[1]["prior_average_cost"] == "40"
+        assert rows[1]["average_cost"] == "48"
+        assert rows[0]["changed_at"].endswith("+00:00")
+        assert client.get(url, headers=other).json() == {"items": []}
+        assert list(DictReader(client.get(csv_url, headers=other).text.splitlines())) == []
+        exported = client.get(csv_url, headers=owner)
+        assert exported.headers["cache-control"] == "no-store"
+        assert (
+            exported.headers["content-disposition"]
+            == 'attachment; filename="b2w-portfolio-history.csv"'
+        )
+        entries = list(DictReader(exported.text.splitlines()))
+        assert [r["action"] for r in entries] == ["removed", "updated", "added"]
+        assert entries[0]["quantity"] == ""
+        assert entries[1]["prior_average_cost_usd"] == "40"
+
+
+def test_journal_retention_does_not_touch_other_account_or_backfill(tmp_path, monkeypatch):
+    import app.pilot.store as pilot_store
+
+    monkeypatch.setattr(pilot_store, "POSITION_HISTORY_LIMIT", 2)
+    db = tmp_path / "retained.db"
+    store = Store(db)
+    stamp = 1_800_000_000
+    with store._connection(True) as con:
+        con.execute("INSERT INTO positions VALUES (101, 'BTC', '1', '40')")
+    assert store.position_history(101) == []
+    store.change_position(202, "ETH", Decimal("1"), Decimal(40), stamp)
+    for step in range(2, 6):
+        store.change_position(101, "BTC", Decimal(step), Decimal(40), stamp + step)
+    restarted = Store(db)
+    assert [r["quantity"] for r in restarted.position_history(101)] == ["5", "4"]
+    assert restarted.position_history(202)[0]["symbol"] == "ETH"
+
+
+def test_csv_import_preview_confirmation_and_atomic_validation(tmp_path):
+    stamp = 1_800_000_000
+    db = tmp_path / "import.db"
+    cfg = Config(True, str(db), TOKEN, SECRET, IDS)
+    csv = (
+        "symbol,quantity,average_cost_usd,value_usd,pnl_usd\nBTC,2,41,ignored,ignored\nETH,1,0,,\n"
+    )
+    with TestClient(create_app(cfg, lambda: stamp)) as client:
+        url = "/api/pilot/portfolio/import"
+        auth = login(client, 101, stamp)
+        other = login(client, 202, stamp)
+        assert client.post(url, json={"content": csv}).status_code == 401
+        expected = [
+            {"symbol": "BTC", "quantity": "2", "average_cost": "41"},
+            {"symbol": "ETH", "quantity": "1", "average_cost": "0"},
+        ]
+        assert client.post(url, json={"content": "\ufeff" + csv}, headers=auth).json() == {
+            "items": expected
+        }
+        assert client.get("/api/pilot/portfolio", headers=auth).json()["items"] == []
+        for invalid in (
+            csv.replace("ETH,1", "BTC,1"),
+            csv.replace("ETH,1", "ETH,0"),
+            csv.replace("ETH,1", "SOL,1"),
+            csv.replace("ETH,1", '"ETH,1'),
+            "x" * 4097,
+            "wrong,header\nBTC,1\n",
+        ):
+            assert (
+                client.post(
+                    url + "?preview=false", json={"content": invalid}, headers=auth
+                ).status_code
+                == 422
+            )
+        assert client.get("/api/pilot/portfolio/history", headers=auth).json() == {"items": []}
+        applied = client.post(url + "?preview=false", json={"content": csv}, headers=auth)
+        assert applied.status_code == 200
+        assert [r["symbol"] for r in applied.json()["items"]] == ["BTC", "ETH"]
+        single = "symbol,quantity,average_cost_usd\nBTC,3,41\n"
+        for _ in range(2):
+            rows = client.post(
+                url + "?preview=false", json={"content": single}, headers=auth
+            ).json()["items"]
+            assert [(r["symbol"], r["quantity"]) for r in rows] == [("BTC", "3"), ("ETH", "1")]
+        history = client.get("/api/pilot/portfolio/history", headers=auth).json()["items"]
+        assert [r["action"] for r in history] == ["updated", "added", "added"]
+        assert client.get("/api/pilot/portfolio", headers=other).json()["items"] == []

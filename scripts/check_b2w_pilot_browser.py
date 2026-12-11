@@ -123,6 +123,31 @@ try:
                 page.get_by_role("button", name="Скачать CSV").click()
             assert downloaded.value.suggested_filename == "b2w-portfolio.csv"
             assert downloaded.value.path().read_text().splitlines()[1] == "BTC,2,90,202,22"
+            page.get_by_text("История изменений портфеля", exact=True).click()
+            expect(page.get_by_text("BTC · Добавлена", exact=True)).to_be_visible()
+            page.get_by_label("Количество").fill("3")
+            page.get_by_label("Средняя цена, USD").fill("90")
+            page.get_by_role("button", name="Сохранить запись").click()
+            expect(page.get_by_text("BTC · Изменена", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Удалить запись").click()
+            expect(page.get_by_text("BTC · Удалена", exact=True)).to_be_visible()
+            with page.expect_download() as journal:
+                page.get_by_role("button", name="Скачать историю CSV").click()
+            assert journal.value.suggested_filename == "b2w-portfolio-history.csv"
+            assert len(journal.value.path().read_text().splitlines()) == 4
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.get_by_text("Импортировать CSV", exact=True).click()
+            page.get_by_label("CSV портфеля").set_input_files(
+                {
+                    "name": "b2w-portfolio.csv",
+                    "mimeType": "text/csv",
+                    "buffer": b"symbol,quantity,average_cost_usd\nBTC,4,90\n",
+                }
+            )
+            expect(page.get_by_role("button", name="Подтвердить импорт")).to_be_visible()
+            expect(page.get_by_text("Ручных записей пока нет.")).to_be_visible()
+            page.get_by_role("button", name="Подтвердить импорт").click()
+            expect(page.locator("#total-value")).to_have_text("404 USD")
             assert not failures, failures
             if out := os.getenv("B2W_TEST_SCREENSHOTS"):
                 target = Path(out)
@@ -130,7 +155,7 @@ try:
                 page.screenshot(path=target / f"b2w-pilot-{width}.png", full_page=True)
             print(
                 width,
-                "px: local API + signed fixture + quote chart + alerts + portfolio CSV",
+                "px: local API + signed fixture + quote chart + alerts + portfolio CSV export/import and journal",
                 flush=True,
             )
             ctx.close()

@@ -12,6 +12,7 @@ SYMBOLS = ("BTC", "ETH")
 MAX_QUOTE_AGE = 300
 _HISTORY_WINDOW = 86_400
 _HISTORY_BUCKET = 900
+POSITION_HISTORY_LIMIT = 500
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quotes (
     symbol TEXT PRIMARY KEY, price TEXT NOT NULL, observed_at INTEGER NOT NULL
@@ -27,6 +28,13 @@ CREATE TABLE IF NOT EXISTS positions (
     user_id INTEGER NOT NULL, symbol TEXT NOT NULL, quantity TEXT NOT NULL,
     average_cost TEXT NOT NULL, PRIMARY KEY(user_id, symbol)
 );
+CREATE TABLE IF NOT EXISTS position_history (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL, symbol TEXT NOT NULL, changed_at INTEGER NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('added', 'updated', 'removed')),
+    prior_quantity TEXT, prior_average_cost TEXT, quantity TEXT, average_cost TEXT
+);
+CREATE INDEX IF NOT EXISTS pilot_position_history_owner ON position_history(user_id, id DESC);
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, symbol TEXT NOT NULL,
     direction TEXT NOT NULL, threshold TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
@@ -201,18 +209,75 @@ class Store:
         return {"items": items, "total_value": number_text(total) if complete else None}
 
     def change_position(
-        self, user: int, symbol: str, quantity: Decimal | None, cost: Decimal | None
+        self, user: int, symbol: str, quantity: Decimal | None, cost: Decimal | None, now: int
     ) -> None:
         with self._connection(True) as con:
-            if quantity is None or cost is None:
-                con.execute("DELETE FROM positions WHERE user_id=? AND symbol=?", (user, symbol))
+            self._write_position(con, user, symbol, quantity, cost, now)
+
+    def import_positions(
+        self, user: int, positions: list[tuple[str, Decimal, Decimal]], now: int
+    ) -> None:
+        with self._connection(True) as con:
+            for symbol, quantity, cost in positions:
+                self._write_position(con, user, symbol, quantity, cost, now)
+
+    def _write_position(
+        self,
+        con: sqlite3.Connection,
+        user: int,
+        symbol: str,
+        quantity: Decimal | None,
+        cost: Decimal | None,
+        now: int,
+    ) -> None:
+        old = con.execute(
+            "SELECT quantity, average_cost FROM positions WHERE user_id=? AND symbol=?",
+            (user, symbol),
+        ).fetchone()
+        if quantity is None or cost is None:
+            if not old:
                 return
+            con.execute("DELETE FROM positions WHERE user_id=? AND symbol=?", (user, symbol))
+            action, new = "removed", (None, None)
+        else:
+            if old and (Decimal(old["quantity"]), Decimal(old["average_cost"])) == (
+                quantity,
+                cost,
+            ):
+                return
+            action, new = ("updated" if old else "added"), (
+                number_text(quantity),
+                number_text(cost),
+            )
             con.execute(
                 """INSERT INTO positions VALUES (?, ?, ?, ?)
                 ON CONFLICT(user_id, symbol) DO UPDATE SET
                   quantity=excluded.quantity, average_cost=excluded.average_cost""",
-                (user, symbol, number_text(quantity), number_text(cost)),
+                (user, symbol, *new),
             )
+        con.execute(
+            """INSERT INTO position_history
+            (user_id, symbol, changed_at, action, prior_quantity, prior_average_cost, quantity, average_cost)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user, symbol, now, action, *(tuple(old) if old else (None, None)), *new),
+        )
+        con.execute(
+            """DELETE FROM position_history WHERE user_id=? AND id <= (
+                SELECT id FROM position_history WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET ?
+            )""",
+            (user, user, POSITION_HISTORY_LIMIT),
+        )
+
+    def position_history(self, user: int, limit: int = POSITION_HISTORY_LIMIT) -> list[dict]:
+        with self._connection() as con:
+            return [
+                dict(row)
+                for row in con.execute(
+                    """SELECT symbol, changed_at, action, prior_quantity, prior_average_cost, quantity, average_cost
+                    FROM position_history WHERE user_id=? ORDER BY id DESC LIMIT ?""",
+                    (user, limit),
+                )
+            ]
 
     def _alert_select(
         self, con: sqlite3.Connection, user: int, item_id: int | None = None

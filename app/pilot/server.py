@@ -87,6 +87,10 @@ class Position(BaseModel):
     average_cost: str = Field(max_length=40)
 
 
+class PortfolioImport(BaseModel):
+    content: str = Field(min_length=1, max_length=4096)
+
+
 def telegram_user(init_data: str, bot_token: str, now: int) -> int | None:
     """Validate Telegram's signed launch data; never use the unsafe JS projection."""
     try:
@@ -323,20 +327,105 @@ def export_portfolio(request: Request, uid: int = Depends(own_user)):
     )
 
 
+@routes.get("/api/pilot/portfolio/history")
+def portfolio_history(request: Request, uid: int = Depends(own_user)):
+    items = get_store(request).position_history(uid, limit=20)
+    return {"items": [{**row, "changed_at": _iso(row["changed_at"])} for row in items]}
+
+
+@routes.get("/api/pilot/portfolio/history.csv")
+def export_portfolio_history(request: Request, uid: int = Depends(own_user)):
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        (
+            "changed_at",
+            "symbol",
+            "action",
+            "prior_quantity",
+            "prior_average_cost_usd",
+            "quantity",
+            "average_cost_usd",
+        )
+    )
+    for row in get_store(request).position_history(uid):
+        writer.writerow(
+            (
+                _iso(row["changed_at"]),
+                row["symbol"],
+                row["action"],
+                row["prior_quantity"],
+                row["prior_average_cost"],
+                row["quantity"],
+                row["average_cost"],
+            )
+        )
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="b2w-portfolio-history.csv"'},
+    )
+
+
+def parse_portfolio_import(content: str):
+    required = ["symbol", "quantity", "average_cost_usd"]
+    try:
+        rows = list(
+            csv.reader(io.StringIO(content.removeprefix("\ufeff"), newline=""), strict=True)
+        )
+    except csv.Error:
+        raise HTTPException(422, "Некорректный CSV.") from None
+    if not 2 <= len(rows) <= 3 or rows[0] not in (required, required + ["value_usd", "pnl_usd"]):
+        raise HTTPException(422, "Загрузите CSV портфеля B2W с одной или двумя позициями.")
+    symbols = set()
+    positions = []
+    for row in rows[1:]:
+        if len(row) != len(rows[0]) or row[0] not in ("BTC", "ETH") or row[0] in symbols:
+            raise HTTPException(422, "В CSV допустима одна строка для BTC и одна для ETH.")
+        symbol, quantity, cost = row[:3]
+        symbols.add(symbol)
+        positions.append((symbol, _amount(quantity), _amount(cost, zero=True)))
+    return positions
+
+
+@routes.post("/api/pilot/portfolio/import")
+def import_portfolio(
+    body: PortfolioImport, request: Request, preview: bool = True, uid: int = Depends(own_user)
+):
+    positions = parse_portfolio_import(body.content)
+    if preview:
+        return {
+            "items": [
+                {
+                    "symbol": symbol,
+                    "quantity": format(quantity, "f"),
+                    "average_cost": format(cost, "f"),
+                }
+                for symbol, quantity, cost in positions
+            ]
+        }
+    stamp = now(request)
+    store = get_store(request)
+    store.import_positions(uid, positions, stamp)
+    return store.portfolio(uid, stamp)
+
+
 @routes.put("/api/pilot/portfolio/{symbol}")
 def put_position(symbol: Symbol, body: Position, request: Request, uid: int = Depends(own_user)):
     store = get_store(request)
+    stamp = now(request)
     store.change_position(
-        uid, symbol, _amount(body.quantity), _amount(body.average_cost, zero=True)
+        uid, symbol, _amount(body.quantity), _amount(body.average_cost, zero=True), stamp
     )
-    return store.portfolio(uid, now(request))
+    return store.portfolio(uid, stamp)
 
 
 @routes.delete("/api/pilot/portfolio/{symbol}")
 def delete_position(symbol: Symbol, request: Request, uid: int = Depends(own_user)):
     store = get_store(request)
-    store.change_position(uid, symbol, None, None)
-    return store.portfolio(uid, now(request))
+    stamp = now(request)
+    store.change_position(uid, symbol, None, None, stamp)
+    return store.portfolio(uid, stamp)
 
 
 def create_app(config: Config | None = None, clock: Callable[[], float] = time.time) -> FastAPI:

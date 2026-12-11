@@ -51,6 +51,19 @@
         <label>Средняя цена, USD<input name="average_cost" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
       </div><button class="btn primary" type="submit">Сохранить запись</button></form>
       <ul id="position-items" class="list" aria-label="Ручные позиции"></ul>
+      <details id="portfolio-import" class="card editor">
+        <summary>Импортировать CSV</summary>
+        <p class="note">Выберите выгрузку B2W. Записи с тем же активом обновятся только после подтверждения; остальные сохранятся.</p>
+        <div class="fields"><label>CSV портфеля<input id="import-file" type="file" accept=".csv,text/csv"></label></div>
+        <ul id="import-items" class="list" aria-label="Предпросмотр импорта" aria-live="polite"></ul>
+        <button id="import-apply" class="btn primary" type="button" hidden>Подтвердить импорт</button>
+      </details>
+      <details id="position-history" class="card editor">
+        <summary>История изменений портфеля</summary>
+        <p class="note">На экране последние 20 изменений. CSV содержит до 500 записей.</p>
+        <ul id="history-items" class="list" aria-label="Изменения портфеля" aria-live="polite"></ul>
+        <button id="history-export" class="btn" type="button">Скачать историю CSV</button>
+      </details>
     </section>
   </div>
   <footer class="footer">B2W · <a href="https://ssrjkk.github.io/">Проект SSRJKK</a> · наблюдение и личный учёт. Информация не является инвестиционной рекомендацией.</footer>
@@ -67,7 +80,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
-  let editingAlert=null, startAlert=null;
+  let editingAlert=null, startAlert=null, historySerial=0, importContent=null;
   const active=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
@@ -92,9 +105,9 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function endSession(status){
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
-    for(const id of ['market-items','watch-items','alerts-items','position-items'])$(id).replaceChildren();
+    for(const id of ['market-items','watch-items','alerts-items','position-items','history-items'])$(id).replaceChildren();
     $('total-value').textContent='—';$('portfolio-note').textContent='';
-    resetAlertForm();$('position-form').reset();notice();controls(false);
+    $('position-history').open=false;resetImport();resetAlertForm();$('position-form').reset();notice();controls(false);
     const denied=status===403;
     gate(denied?'Доступ ограничен':'Сессия завершена',denied?'Этот аккаунт не допущен к пилоту.':'Откройте Mini App заново в Telegram или повторите вход.',!denied);
   }
@@ -143,9 +156,9 @@ window.addEventListener('DOMContentLoaded', () => {
   function controls(busy){
     $('pilot').querySelectorAll('button:not([data-view]), input, select').forEach(n=>{n.disabled=busy;});
   }
-  async function mutate(op,after,label){
+  async function mutate(op,after,label,busyLabel='Сохраняем…'){
     if(locked||!accessToken)return;
-    locked=true;const g=generation;controls(true);notice('Сохраняем…');
+    locked=true;const g=generation;controls(true);notice(busyLabel);
     try{
       const data=await op();
       if(!accessToken||g!==generation)return;
@@ -286,6 +299,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function showPortfolio(data){
     const box=$('position-items');box.replaceChildren();
+    if($('position-history').open)void loadPositionHistory();
     $('total-value').textContent=dollars(data?.total_value);
     const rows=items(data).filter(x=>hasSymbol(x.symbol));
     const noPrice=rows.some(x=>x.price==null),stale=rows.some(x=>x.stale);
@@ -308,6 +322,28 @@ window.addEventListener('DOMContentLoaded', () => {
       li.append(acts);box.append(li);
     }
     controls(locked);
+  }
+  async function loadPositionHistory(){
+    const serial=++historySerial, token=accessToken, box=$('history-items');
+    if(!token)return;
+    placeholder(box,'Загрузка истории…');
+    try{
+      const data=await request('/portfolio/history');
+      if(serial!==historySerial||token!==accessToken)return;
+      const history=items(data);
+      if(!history.length){placeholder(box,'История пока пуста.');return;}
+      box.replaceChildren();
+      const actions={added:'Добавлена',updated:'Изменена',removed:'Удалена'};
+      const state=(qty,cost)=>qty==null?'—':number(qty)+' по '+dollars(cost);
+      for(const row of history){
+        const entry=e('li');
+        entry.append(e('strong',row.symbol+' · '+actions[row.action]),e('p',date(row.changed_at),'note'),
+          e('p','Было: '+state(row.prior_quantity,row.prior_average_cost)+' · Стало: '+state(row.quantity,row.average_cost),'note'));
+        box.append(entry);
+      }
+    }catch(err){
+      if(serial===historySerial&&token===accessToken)placeholder(box,err.message);
+    }
   }
   const renderers={alerts:showAlerts,portfolio:showPortfolio};
   async function load(target=view,quiet=false){
@@ -372,13 +408,43 @@ window.addEventListener('DOMContentLoaded', () => {
     }finally{opening=false;}
   }
   for(const t of tabs)t.addEventListener('click',()=>changeView(t.dataset.view));
-  $('portfolio-export').addEventListener('click',()=>void mutate(
-    ()=>request('/portfolio.csv',{csv:true}),blob=>{
+  function resetImport(clearInput=true){
+    importContent=null;$('import-items').replaceChildren();$('import-apply').hidden=true;
+    if(clearInput)$('import-file').value='';
+  }
+  $('import-file').addEventListener('change',event=>{
+    resetImport(false);
+    const file=event.currentTarget.files[0];
+    if(!file)return;
+    if(file.size>4096){notice('CSV должен весить не больше 4 КБ.',true);return;}
+    let content;
+    void mutate(async()=>{
+      content=await file.text();
+      return request('/portfolio/import',{method:'POST',body:{content}});
+    },data=>{
+      for(const row of items(data))$('import-items').append(e('li',row.symbol+' · '+number(row.quantity)+' по '+dollars(row.average_cost)));
+      importContent=content;$('import-apply').hidden=false;
+    },'Проверьте позиции перед импортом.','Читаем CSV…');
+  });
+  $('import-apply').addEventListener('click',()=>{
+    if(importContent===null)return;
+    const content=importContent;
+    void mutate(()=>request('/portfolio/import?preview=false',{method:'POST',body:{content}}),
+      data=>{resetImport();showPortfolio(data);},'Позиции обновлены.');
+  });
+  function downloadCsv(path,filename){
+    return mutate(()=>request(path,{csv:true}),blob=>{
       const url=URL.createObjectURL(blob), link=e('a');
-      link.href=url;link.download='b2w-portfolio.csv';document.body.append(link);
+      link.href=url;link.download=filename;document.body.append(link);
       link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-    },'CSV подготовлен.'));
+    },'CSV подготовлен.','Готовим CSV…');
+  }
+  $('portfolio-export').addEventListener('click',()=>void downloadCsv('/portfolio.csv','b2w-portfolio.csv'));
+  $('history-export').addEventListener('click',()=>void downloadCsv('/portfolio/history.csv','b2w-portfolio-history.csv'));
+  $('position-history').addEventListener('toggle',()=>{
+    if($('position-history').open)void loadPositionHistory();
+  });
   $('refresh').addEventListener('click',()=>void load('market'));
   $('retry').addEventListener('click',()=>void open());
   $('alert-cancel').addEventListener('click',resetAlertForm);

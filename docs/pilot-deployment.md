@@ -83,3 +83,10 @@ Use the [release checklist](release-checklist.md) alongside this runbook. The
 instance does not show a fabricated historical chart. CSV includes only the
 requesting participant's positions; stale valuations and PnL are blank.
 Verify download behavior inside Telegram on real iOS and Android devices.
+
+The portfolio journal starts recording when this version first runs: older
+positions are not backfilled. The screen shows the latest 20 changes; the
+separate CSV includes the latest 500, including deleted manual positions.
+You can import the portfolio CSV after a preview. Import updates only the
+listed BTC/ETH positions, never deletes omitted positions, and ignores computed
+values and PnL. It does not place orders or touch wallets.
