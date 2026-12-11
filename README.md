@@ -2,11 +2,13 @@
 
 > **Languages:** [English](README.md) · [Русский](README.ru.md)
 
-Telegram bot for crypto portfolio tracking and alerts. Monitors prices, sends notifications, and provides market analysis.
+B2W Crypto is a personal market monitor named after the [B2W Telegram channel](https://t.me/b2wshitpost).
 
-Telegram crypto portfolio and trading bot with subscriptions, perpetual DEX trading, airdrop tracking and risk controls.
+- [Public website](https://ssrjkk.github.io/b2w-crypto-tg-bot/): an interactive demo with sample data, not a live trading product.
+- [Private pilot](docs/pilot-deployment.md): Telegram Mini App with BTC/ETH watchlist, locally collected price history, threshold alerts, and manual portfolio with CSV export.
+- [Release checklist](docs/release-checklist.md): implemented work, outstanding validation, and intentionally separate legacy modules.
 
-**Site:** https://ssrjkk.github.io/b2w-crypto-tg-bot/
+The legacy trading, wallet, payments and airdrop prototypes in this repository are not part of the private pilot.
 
 ## Screenshots
 

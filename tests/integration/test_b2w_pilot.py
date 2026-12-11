@@ -207,3 +207,66 @@ def test_edit_before_trigger_and_preserve_event_history(tmp_path):
             ).status_code
             == 200
         )
+
+
+def test_portfolio_csv_is_private_and_drops_stale_valuations(tmp_path):
+    from csv import reader
+
+    moment = [1_800_000_000]
+    db = tmp_path / "export.db"
+    cfg = Config(True, str(db), TOKEN, SECRET, IDS)
+    path = "/api/pilot/portfolio.csv"
+    with TestClient(create_app(cfg, lambda: moment[0])) as client:
+        assert client.get(path).status_code == 401
+        owner = login(client, 101, moment[0])
+        other = login(client, 202, moment[0])
+        store = Store(db)
+        store.change_position(101, "BTC", Decimal("0.00123456"), Decimal("110"))
+        store.change_position(202, "ETH", Decimal("8"), Decimal("1000"))
+        store.ingest_quote("BTC", Decimal("100"), moment[0], moment[0])
+        exported = client.get(path, headers=owner)
+        assert exported.status_code == 200
+        assert exported.headers["content-type"].startswith("text/csv")
+        assert exported.headers["cache-control"] == "no-store"
+        assert exported.headers["content-disposition"] == 'attachment; filename="b2w-portfolio.csv"'
+        heading, position = list(reader(exported.text.splitlines()))
+        assert heading == ["symbol", "quantity", "average_cost_usd", "value_usd", "pnl_usd"]
+        assert position == ["BTC", "0.00123456", "110", "0.123456", "-0.0123456"]
+        assert list(reader(client.get(path, headers=other).text.splitlines())) == [
+            heading,
+            ["ETH", "8", "1000", "", ""],
+        ]
+        moment[0] += 301
+        assert list(reader(client.get(path, headers=owner).text.splitlines())) == [
+            heading,
+            ["BTC", "0.00123456", "110", "", ""],
+        ]
+        assert client.delete("/api/pilot/portfolio/BTC", headers=owner).status_code == 200
+        assert list(reader(client.get(path, headers=owner).text.splitlines())) == [heading]
+
+
+def test_market_history_buckets_retention_and_restart(tmp_path):
+    moment = [1_800_000_000]
+    db = tmp_path / "market.db"
+    cfg = Config(True, str(db), TOKEN, SECRET, IDS)
+    first = moment[0]
+    with TestClient(create_app(cfg, lambda: moment[0])) as client:
+        path = "/api/pilot/market/BTC/history"
+        assert client.get(path).status_code == 401
+        auth = login(client, 101, first)
+        assert client.get(path, headers=auth).json() == {"source": "CoinGecko", "items": []}
+        Store(db).ingest_quote("BTC", Decimal("99"), first, first)
+        Store(db).ingest_quote("BTC", Decimal("101"), first + 30, first + 30)
+        Store(db).ingest_quote("BTC", Decimal("98"), first + 20, first + 31)
+        moment[0] += 900
+        Store(db).ingest_quote("BTC", Decimal("103"), moment[0], moment[0])
+        Store(db).ingest_quote("ETH", Decimal("10"), moment[0], moment[0])
+        history = client.get(path, headers=auth).json()
+        assert [r["price"] for r in history["items"]] == ["101", "103"]
+        assert [r["observed_at"] for r in history["items"]] == sorted(
+            r["observed_at"] for r in history["items"]
+        )
+        assert all(r["observed_at"].endswith("+00:00") for r in history["items"])
+        moment[0] = first + 86_431
+        auth = login(client, 101, moment[0])
+        assert [r["price"] for r in client.get(path, headers=auth).json()["items"]] == ["103"]

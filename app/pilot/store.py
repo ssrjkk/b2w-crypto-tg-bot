@@ -10,9 +10,15 @@ from typing import Iterator
 
 SYMBOLS = ("BTC", "ETH")
 MAX_QUOTE_AGE = 300
+_HISTORY_WINDOW = 86_400
+_HISTORY_BUCKET = 900
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quotes (
     symbol TEXT PRIMARY KEY, price TEXT NOT NULL, observed_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quote_history (
+    symbol TEXT NOT NULL, bucket INTEGER NOT NULL, observed_at INTEGER NOT NULL,
+    price TEXT NOT NULL, PRIMARY KEY(symbol, bucket)
 );
 CREATE TABLE IF NOT EXISTS watchlist (
     user_id INTEGER NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(user_id, symbol)
@@ -133,6 +139,17 @@ class Store:
             }
             for symbol in SYMBOLS
         ]
+
+    def price_history(self, symbol: str, now: int) -> list[dict]:
+        with self._connection() as con:
+            return [
+                dict(row)
+                for row in con.execute(
+                    """SELECT observed_at, price FROM quote_history
+                    WHERE symbol=? AND observed_at BETWEEN ? AND ? ORDER BY bucket""",
+                    (symbol, now - _HISTORY_WINDOW, now),
+                )
+            ]
 
     def watchlist(self, user: int) -> list[str]:
         with self._connection() as con:
@@ -349,6 +366,15 @@ class Store:
                 """INSERT INTO quotes VALUES (?, ?, ?) ON CONFLICT(symbol)
                 DO UPDATE SET price=excluded.price, observed_at=excluded.observed_at""",
                 (symbol, number_text(price), observed_at),
+            )
+            con.execute(
+                """INSERT INTO quote_history (symbol, bucket, observed_at, price) VALUES (?, ?, ?, ?)
+                ON CONFLICT(symbol, bucket) DO UPDATE SET observed_at=excluded.observed_at, price=excluded.price""",
+                (symbol, observed_at // _HISTORY_BUCKET, observed_at, number_text(price)),
+            )
+            con.execute(
+                "DELETE FROM quote_history WHERE symbol=? AND bucket<?",
+                (symbol, (now - _HISTORY_WINDOW) // _HISTORY_BUCKET),
             )
             alerts = con.execute(
                 "SELECT id,direction,threshold,baseline FROM alerts WHERE symbol=? AND status='waiting'",

@@ -53,6 +53,7 @@ def fixture(uid, start_param=None):
 try:
     stamp = int(time.time()) - 20
     store = Store(db)
+    store.ingest_quote("BTC", Decimal("94"), stamp - 900, stamp - 900)
     with sync_playwright() as p:
         browser = p.chromium.launch(
             executable_path=os.getenv("B2W_TEST_CHROMIUM"),
@@ -87,6 +88,10 @@ try:
             store.ingest_quote("BTC", Decimal("99"), stamp + n * 4, int(time.time()))
             page.goto(base + "/mini-app/")
             expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            page.get_by_text("История цены за 24 ч", exact=True).first.click()
+            expect(page.get_by_role("img", name="Наблюдения цены BTC за 24 часа")).to_be_visible()
+            page.get_by_text("История цены за 24 ч", exact=True).last.click()
+            expect(page.get_by_text("Пока мало наблюдений для графика.")).to_be_visible()
             expect(page.get_by_role("button", name="BTC в избранном")).to_be_visible()
             page.get_by_role("button", name="BTC в избранном").click()
             expect(page.get_by_role("button", name="BTC в избранном")).to_have_attribute(
@@ -114,6 +119,10 @@ try:
             page.get_by_label("Средняя цена, USD").fill("90")
             page.get_by_role("button", name="Сохранить запись").click()
             expect(page.locator("#total-value")).to_have_text("202 USD")
+            with page.expect_download() as downloaded:
+                page.get_by_role("button", name="Скачать CSV").click()
+            assert downloaded.value.suggested_filename == "b2w-portfolio.csv"
+            assert downloaded.value.path().read_text().splitlines()[1] == "BTC,2,90,202,22"
             assert not failures, failures
             if out := os.getenv("B2W_TEST_SCREENSHOTS"):
                 target = Path(out)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import hmac
 import json
 import os
@@ -18,7 +20,7 @@ from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.pilot.store import AlertConflict, MissingAlert, Store, bounded_decimal
@@ -205,6 +207,15 @@ def market(request: Request, _uid: int = Depends(own_user)):
     return {"items": [{**item, "observed_at": _iso(item["observed_at"])} for item in items]}
 
 
+@routes.get("/api/pilot/market/{symbol}/history")
+def market_history(symbol: Symbol, request: Request, _uid: int = Depends(own_user)):
+    items = get_store(request).price_history(symbol, now(request))
+    return {
+        "source": "CoinGecko",
+        "items": [{**row, "observed_at": _iso(row["observed_at"])} for row in items],
+    }
+
+
 @routes.get("/api/pilot/watchlist")
 def watchlist(request: Request, uid: int = Depends(own_user)):
     return {"symbols": get_store(request).watchlist(uid)}
@@ -292,6 +303,24 @@ def alert_events(item_id: int, request: Request, uid: int = Depends(own_user)):
 @routes.get("/api/pilot/portfolio")
 def portfolio(request: Request, uid: int = Depends(own_user)):
     return get_store(request).portfolio(uid, now(request))
+
+
+@routes.get("/api/pilot/portfolio.csv")
+def export_portfolio(request: Request, uid: int = Depends(own_user)):
+    snapshot = get_store(request).portfolio(uid, now(request))
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("symbol", "quantity", "average_cost_usd", "value_usd", "pnl_usd"))
+    # Symbols and numeric values come from the same validated records as the portfolio.
+    for row in snapshot["items"]:
+        writer.writerow(
+            tuple(row[key] for key in ("symbol", "quantity", "average_cost", "value", "pnl"))
+        )
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="b2w-portfolio.csv"'},
+    )
 
 
 @routes.put("/api/pilot/portfolio/{symbol}")

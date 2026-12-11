@@ -2,20 +2,13 @@
 
 > **Языки:** [English](README.md) · [Русский](README.ru.md)
 
-Telegram-бот и Mini App для отслеживания криптовалютного портфеля, ценовых алертов,
-подписок, торговли на perpetual DEX и учёта airdrop-кампаний.
+B2W Crypto — личный инструмент наблюдения за рынком, названный в честь [канала B2W](https://t.me/b2wshitpost).
 
-**Сайт:** https://ssrjkk.github.io/b2w-crypto-tg-bot/  
-**Исходники:** https://github.com/ssrjkk/b2w-crypto-tg-bot
+- [Публичный сайт](https://ssrjkk.github.io/b2w-crypto-tg-bot/) показывает демо на учебных данных.
+- [Закрытый пилот](docs/pilot-deployment.md): Mini App с избранным BTC/ETH, историей наблюдений, ценовыми алертами и ручным портфелем с выгрузкой CSV.
+- [Чек-лист выпуска](docs/release-checklist.md) отделяет реализованные функции от открытых задач.
 
-## Возможности
-
-- Команды Telegram и веб-интерфейс Mini App.
-- Мониторинг цен и уведомления через WebSocket.
-- JWT-авторизация и подключение кошелька MetaMask.
-- Подписки с Invoice и проверкой оплаты в сети.
-- Адаптеры perpetual DEX, лимиты позиций, slippage и kill switch.
-- Отслеживание airdrop и журнал действий.
+Старые модули торговли, кошельков, оплат и airdrop хранятся в репозитории, но не включены в пилот.
 
 ## Стек
 
