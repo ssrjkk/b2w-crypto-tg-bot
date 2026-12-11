@@ -60,6 +60,18 @@
         <ul id="import-items" class="list" aria-label="Предпросмотр импорта" aria-live="polite"></ul>
         <button id="import-apply" class="btn primary" type="button" hidden>Подтвердить импорт</button>
       </details>
+      <details id="portfolio-activity" class="card editor">
+        <summary>Активность за период</summary>
+        <p class="note">Изменения ручных записей. Это не сделки и не доходность.</p>
+        <div class="fields">
+          <label>Период (дни по UTC)
+            <select id="activity-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select>
+          </label>
+        </div>
+        <p id="activity-total" role="status" class="note"></p>
+        <ul id="activity-items" class="list" aria-label="Сводка по дням"></ul>
+        <button id="activity-export" class="btn" type="button">Скачать сводку CSV</button>
+      </details>
       <details id="position-history" class="card editor">
         <summary>История изменений портфеля</summary>
         <p class="note">На экране последние 20 изменений. CSV содержит до 500 записей.</p>
@@ -82,7 +94,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
-  let editingAlert=null, startAlert=null, historySerial=0, importContent=null;
+  let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, importContent=null;
   const active=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
@@ -107,8 +119,9 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function endSession(status){
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
-    for(const id of ['market-items','watch-items','alerts-items','position-items','history-items'])$(id).replaceChildren();
+    for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items'])$(id).replaceChildren();
     $('total-value').textContent='—';$('portfolio-note').textContent='';
+    $('activity-total').textContent='';$('portfolio-activity').open=false;$('activity-days').value='7';
     $('position-history').open=false;resetImport();resetAlertForm();$('position-form').reset();notice();controls(false);
     const denied=status===403;
     gate(denied?'Доступ ограничен':'Сессия завершена',denied?'Этот аккаунт не допущен к пилоту.':'Откройте Mini App заново в Telegram или повторите вход.',!denied);
@@ -302,6 +315,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function showPortfolio(data){
     const box=$('position-items');box.replaceChildren();
     if($('position-history').open)void loadPositionHistory();
+    if($('portfolio-activity').open)void loadPortfolioActivity();
     $('total-value').textContent=dollars(data?.total_value);
     const rows=items(data).filter(x=>hasSymbol(x.symbol));
     const noPrice=rows.some(x=>x.price==null),stale=rows.some(x=>x.stale);
@@ -345,6 +359,28 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     }catch(err){
       if(serial===historySerial&&token===accessToken)placeholder(box,err.message);
+    }
+  }
+  async function loadPortfolioActivity(){
+    const serial=++activitySerial,token=accessToken,days=$('activity-days').value;
+    const box=$('activity-items'),total=$('activity-total');
+    if(!token)return;
+    box.replaceChildren();
+    total.textContent='Загрузка сводки…';
+    const latest=()=>serial===activitySerial&&token===accessToken&&$('portfolio-activity').open&&days===$('activity-days').value;
+    const counters=row=>'Добавлено: '+row.added+' · Изменено: '+row.updated+' · Удалено: '+row.removed;
+    try{
+      const data=await request('/portfolio/activity?days='+days);
+      if(!latest())return;
+      const rows=items(data);
+      const start=data.start_at.slice(0,10), end=data.through_at.slice(0,10);
+      const limited=data.history_limit_reached?' Журнал хранит до 500 записей: часть периода может отсутствовать.':'';
+      total.textContent=start+' — '+end+' UTC. '+(rows.length?counters(data.totals):'За этот период нет сохранённых изменений.')+limited;
+      for(const row of rows){
+        const li=e('li');li.append(e('strong',row.day+' · '+row.symbol),e('p',counters(row),'note'));box.append(li);
+      }
+    }catch(err){
+      if(latest())total.textContent=err.message;
     }
   }
   const renderers={alerts:showAlerts,portfolio:showPortfolio};
@@ -442,6 +478,14 @@ window.addEventListener('DOMContentLoaded', () => {
     },'CSV подготовлен.','Готовим CSV…');
   }
   $('portfolio-export').addEventListener('click',()=>void downloadCsv('/portfolio.csv','b2w-portfolio.csv'));
+  $('portfolio-activity').addEventListener('toggle',()=>{
+    if($('portfolio-activity').open)void loadPortfolioActivity();
+  });
+  $('activity-days').addEventListener('change',()=>void loadPortfolioActivity());
+  $('activity-export').addEventListener('click',()=>{
+    const days=$('activity-days').value;
+    void downloadCsv('/portfolio/activity.csv?days='+days,'b2w-portfolio-activity-'+days+'d.csv');
+  });
   $('history-export').addEventListener('click',()=>void downloadCsv('/portfolio/history.csv','b2w-portfolio-history.csv'));
   $('position-history').addEventListener('toggle',()=>{
     if($('position-history').open)void loadPositionHistory();

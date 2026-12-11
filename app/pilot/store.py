@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS position_history (
     prior_quantity TEXT, prior_average_cost TEXT, quantity TEXT, average_cost TEXT
 );
 CREATE INDEX IF NOT EXISTS pilot_position_history_owner ON position_history(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS pilot_position_history_date ON position_history(user_id, changed_at);
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, symbol TEXT NOT NULL,
     direction TEXT NOT NULL, threshold TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
@@ -49,6 +50,14 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS pilot_delivery_state ON deliveries(status, id);
 CREATE INDEX IF NOT EXISTS pilot_delivery_alert ON deliveries(alert_id, id);
+CREATE TABLE IF NOT EXISTS worker_health (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    started_at INTEGER NOT NULL,
+    cycle_started_at INTEGER,
+    cycle_finished_at INTEGER,
+    quotes_last_cycle INTEGER,
+    delivery_enabled INTEGER NOT NULL CHECK(delivery_enabled IN (0, 1))
+);
 CREATE TABLE IF NOT EXISTS sessions (
     digest TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL
 );
@@ -118,6 +127,24 @@ class Store:
             raise
         finally:
             con.close()
+
+    def worker_started(self, now: int, delivery_enabled: bool) -> None:
+        with self._connection(True) as con:
+            con.execute(
+                "INSERT OR REPLACE INTO worker_health VALUES (1, ?, NULL, NULL, NULL, ?)",
+                (now, int(delivery_enabled)),
+            )
+
+    def worker_cycle_started(self, now: int) -> None:
+        with self._connection(True) as con:
+            con.execute("UPDATE worker_health SET cycle_started_at=? WHERE id=1", (now,))
+
+    def worker_cycle_finished(self, now: int, quotes: int) -> None:
+        with self._connection(True) as con:
+            con.execute(
+                "UPDATE worker_health SET cycle_finished_at=?, quotes_last_cycle=? WHERE id=1",
+                (now, quotes),
+            )
 
     def start_session(self, digest: str, user_id: int, expires_at: int, now: int) -> None:
         with self._connection(True) as con:
@@ -207,6 +234,26 @@ class Store:
                 }
             )
         return {"items": items, "total_value": number_text(total) if complete else None}
+
+    def position_activity(self, user: int, start: int, through: int) -> tuple[list[dict], bool]:
+        """Count the owner's own edits by UTC day; this is not a trade ledger."""
+        with self._connection() as con:
+            con.execute("BEGIN")
+            oldest = con.execute(
+                "SELECT MIN(changed_at), COUNT(*) FROM position_history WHERE user_id=?", (user,)
+            ).fetchone()
+            capped = oldest[1] >= POSITION_HISTORY_LIMIT and start <= oldest[0]
+            rows = con.execute(
+                """SELECT date(changed_at, 'unixepoch') AS day, symbol,
+                          SUM(CASE WHEN action='added' THEN 1 ELSE 0 END) AS added,
+                          SUM(CASE WHEN action='updated' THEN 1 ELSE 0 END) AS updated,
+                          SUM(CASE WHEN action='removed' THEN 1 ELSE 0 END) AS removed
+                   FROM position_history
+                   WHERE user_id=? AND changed_at BETWEEN ? AND ?
+                   GROUP BY day, symbol ORDER BY day DESC, symbol""",
+                (user, start, through),
+            )
+            return [dict(row) for row in rows], capped
 
     def change_position(
         self, user: int, symbol: str, quantity: Decimal | None, cost: Decimal | None, now: int

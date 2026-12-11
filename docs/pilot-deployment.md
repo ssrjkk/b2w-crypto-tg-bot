@@ -15,14 +15,16 @@ Docker build args, browser configuration, or logs.
 | `B2W_PILOT_ENABLED` | Explicitly enable the pilot. |
 | `B2W_PILOT_DB` | Same absolute SQLite file for both processes, on a writable persistent volume. |
 | `B2W_PILOT_BOT_TOKEN` | Dedicated pilot bot token. |
+| `B2W_PILOT_MINI_APP_URL` | Bot process only: the public HTTPS URL ending in `/mini-app/`. |
 | `B2W_PILOT_SESSION_SECRET` | Independent, strong session signing secret; API only. |
 | `B2W_PILOT_TELEGRAM_IDS` | Comma-separated numeric Telegram IDs explicitly allowed in the pilot. |
 | `B2W_PILOT_BOT_USERNAME` | Optional: confirmed dedicated bot username with a Main Mini App. Adds a link to the alert. |
 | `B2W_PILOT_COINGECKO_DEMO_KEY` | CoinGecko Demo key when required by the provider. Worker only. |
 | `B2W_PILOT_DELIVERY_ENABLED` | Separate worker opt-in for Telegram sends. Leave unset for initial verification. |
 
-Run both services as the same unprivileged user, with restricted filesystem
-permissions. Keep a single worker and keep the pilot database and backups
+Run all three processes as unprivileged users. Only the API and worker need
+access to the SQLite directory. The bot process does not need the database or
+API session secret. Keep a single worker and keep the pilot database and backups
 private; recreating the SQLite file discards pilot state.
 
 ## Run and verify
@@ -33,21 +35,26 @@ From the repository root, with the environment supplied by the operator:
 uvicorn app.pilot.server:app --host 127.0.0.1 --port 8000
 # Run separately only after approving outbound price-feed traffic:
 python -m app.pilot.worker
+# Run separately with the confirmed dedicated B2W bot token:
+python -m app.pilot.bot
 ```
 
 1. Check `GET /health/live` and `GET /health/ready`. No legacy routes should be served. Readiness is closed until the dedicated bot token, allowlist and a separate session secret of at least 32 characters are configured.
 2. Terminate TLS at your own reverse proxy. Route the pilot hostname only to
    this API, with the Mini App served at `/mini-app/` and the API under
    `/api/pilot/` on the same HTTPS origin. Do not expose port 8000 publicly.
-3. Configure the dedicated Telegram bot to open that HTTPS Mini App URL.
-   Verify a permitted test account can open it and an account outside the
-   allowlist cannot sign in.
+3. Set the bot URL and open `/start` or `/app` in a private Telegram chat.
+   The isolated bot ignores groups and accounts outside the allowlist, and
+   refuses to start if a webhook already exists; it never removes the webhook.
+   Set the Main Mini App in BotFather separately if alert deep links are enabled.
+   Verify an allowed account can open the app and a second unauthorized account
+   cannot sign in. Also verify account isolation with two allowed accounts.
 4. The worker polls the public CoinGecko price feed even when Telegram
    delivery is disabled. Check views first with the delivery flag unset.
    When ready, turn the worker's delivery flag on separately and verify one
    authorized pilot notification. Leave production accounts, live funds and
    financial actions out of this pilot.
-5. For rollback, stop the worker first to stop polling and delivery, disable
+5. For rollback, stop the worker first to stop polling and delivery, then the bot. Disable
    the pilot and remove its proxy route. Preserve the database for audit;
    do not automatically replay uncertain deliveries.
 
@@ -90,6 +97,26 @@ separate CSV includes the latest 500, including deleted manual positions.
 You can import the portfolio CSV after a preview. Import updates only the
 listed BTC/ETH positions, never deletes omitted positions, and ignores computed
 values and PnL. It does not place orders or touch wallets.
+
+The activity summary (7, 30 or 90 UTC days) and its CSV count portfolio
+record additions, updates and removals in the retained journal. They do not
+count trades or measure returns. If the 500-entry retention may cut into the
+period, the app and CSV mark the results as potentially incomplete.
+
+## Operator diagnostics
+
+On the pilot host, read the diagnostic snapshot as the service owner:
+
+```bash
+python -m app.pilot.diagnostics /private/pilot.db
+```
+
+The output contains the worker start and last completed cycle, whether
+delivery is enabled, usable input quotes in the last cycle, quote freshness
+per asset, and aggregate delivery counts and pending age. There are no
+account IDs, prices, tokens, or messages. No database is created on a bad path,
+and no HTTP endpoint exposes these data. A recent cycle can still have no
+usable prices; check `quotes_last_cycle` and both freshness flags.
 
 ## SQLite backup and restore drill
 

@@ -42,6 +42,10 @@ def _copy_and_check(original: sqlite3.Connection, target: Path, *, restore: bool
         if restore:
             with snapshot:
                 snapshot.execute("DELETE FROM sessions")
+                if snapshot.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='worker_health'"
+                ).fetchone():
+                    snapshot.execute("DELETE FROM worker_health")
                 snapshot.execute(
                     """UPDATE deliveries SET status='failed', finished_at=?
                     WHERE status IN ('pending', 'sending')""",

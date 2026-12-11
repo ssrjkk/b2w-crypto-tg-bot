@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable, Literal
 from urllib.parse import parse_qsl
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -386,6 +386,55 @@ def export_portfolio_history(request: Request, uid: int = Depends(own_user)):
         content=output.getvalue(),
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="b2w-portfolio-history.csv"'},
+    )
+
+
+def _portfolio_activity(request: Request, uid: int, days: int) -> dict:
+    through = now(request)
+    start = through - through % 86400 - (days - 1) * 86400
+    items, capped = get_store(request).position_activity(uid, start, through)
+    totals = {field: sum(row[field] for row in items) for field in ("added", "updated", "removed")}
+    return {
+        "days": days,
+        "start_at": _iso(start),
+        "through_at": _iso(through),
+        "history_limit_reached": capped,
+        "totals": totals,
+        "items": items,
+    }
+
+
+@routes.get("/api/pilot/portfolio/activity")
+def portfolio_activity(
+    request: Request, days: int = Query(7, ge=1, le=90), uid: int = Depends(own_user)
+):
+    return _portfolio_activity(request, uid, days)
+
+
+@routes.get("/api/pilot/portfolio/activity.csv")
+def export_portfolio_activity(
+    request: Request, days: int = Query(7, ge=1, le=90), uid: int = Depends(own_user)
+):
+    report = _portfolio_activity(request, uid, days)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    columns = ("day", "symbol", "added", "updated", "removed")
+    writer.writerow(("period_start_utc", "period_through_utc", "history_limit_reached", *columns))
+    for row in report["items"]:
+        writer.writerow(
+            (
+                report["start_at"],
+                report["through_at"],
+                report["history_limit_reached"],
+                *(row[key] for key in columns),
+            )
+        )
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="b2w-portfolio-activity-{days}d.csv"'
+        },
     )
 
 

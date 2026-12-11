@@ -409,3 +409,62 @@ def test_public_mini_app_brand_assets_do_not_unlock_private_data(tmp_path):
             assert res.content
         assert client.get("/mini-app/assets/not-a-brand-asset.json").status_code == 404
         assert client.get("/api/pilot/portfolio").status_code == 503
+
+
+def test_private_portfolio_activity_utc_boundary_and_csv(tmp_path):
+    start = 1_800_000_000 // 86400 * 86400
+    stamp = start + 600
+    db = tmp_path / "activity.db"
+    cfg = Config(True, str(db), TOKEN, SECRET, IDS)
+    with TestClient(create_app(cfg, lambda: stamp)) as client:
+        owner, other = login(client, 101, stamp), login(client, 202, stamp)
+        store = Store(db)
+        store.change_position(101, "BTC", Decimal(1), Decimal(90), start - 1)
+        store.change_position(101, "BTC", Decimal(2), Decimal(90), start)
+        store.change_position(101, "BTC", Decimal(2), Decimal(90), start + 1)  # no-op
+        store.change_position(101, "ETH", Decimal(3), Decimal(80), stamp)
+        store.change_position(101, "ETH", None, None, stamp + 1)  # future
+        store.change_position(202, "ETH", Decimal(5), Decimal(70), stamp)
+        base = "/api/pilot/portfolio/activity"
+        assert client.get(f"{base}?days=1").status_code == 401
+        response = client.get(f"{base}?days=1", headers=owner)
+        assert response.headers["cache-control"] == "no-store"
+        data = response.json()
+        assert data["start_at"][11:19] == "00:00:00"
+        assert data["totals"] == {"added": 1, "updated": 1, "removed": 0}
+        assert data["history_limit_reached"] is False
+        assert [row["symbol"] for row in data["items"]] == ["BTC", "ETH"]
+        assert client.get(f"{base}?days=7", headers=owner).json()["totals"]["added"] == 2
+        for days in (0, 91, "bad"):
+            assert client.get(f"{base}?days={days}", headers=owner).status_code == 422
+        assert client.get(f"{base}?days=1", headers=other).json()["totals"] == {
+            "added": 1,
+            "updated": 0,
+            "removed": 0,
+        }
+        csv_data = client.get(f"{base}.csv?days=1", headers=owner)
+        assert csv_data.status_code == 200
+        assert len(csv_data.text.splitlines()) == 3
+        assert csv_data.text.splitlines()[1].endswith(",BTC,0,1,0")
+        assert csv_data.text.splitlines()[2].endswith(",ETH,1,0,0")
+        assert client.get(f"{base}.csv?days=1").status_code == 401
+
+
+def test_portfolio_activity_labels_capped_and_empty_history(tmp_path, monkeypatch):
+    import app.pilot.store as storage
+
+    monkeypatch.setattr(storage, "POSITION_HISTORY_LIMIT", 2)
+    stamp = 1_800_000_000
+    db = tmp_path / "limited.db"
+    with TestClient(create_app(Config(True, str(db), TOKEN, SECRET, IDS), lambda: stamp)) as client:
+        owner, other = login(client, 101, stamp), login(client, 202, stamp)
+        store = Store(db)
+        for i in range(1, 4):
+            store.change_position(101, "BTC", Decimal(i), Decimal(90), stamp - 10 + i)
+        base = "/api/pilot/portfolio/activity"
+        data = client.get(base, headers=owner).json()
+        assert data["history_limit_reached"] is True
+        assert data["totals"] == {"added": 0, "updated": 2, "removed": 0}
+        empty = client.get(base, headers=other).json()
+        assert empty["history_limit_reached"] is False
+        assert empty["items"] == []

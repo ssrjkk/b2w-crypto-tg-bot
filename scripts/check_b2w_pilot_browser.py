@@ -184,6 +184,13 @@ try:
                 page.get_by_role("button", name="Скачать историю CSV").click()
             assert journal.value.suggested_filename == "b2w-portfolio-history.csv"
             assert len(journal.value.path().read_text().splitlines()) == 4
+            page.get_by_text("Активность за период", exact=True).click()
+            expect(page.locator("#activity-total")).to_contain_text("Добавлено: 1 · Изменено: 1 · Удалено: 1")
+            page.locator("#activity-days").select_option("30")
+            with page.expect_download() as report:
+                page.get_by_role("button", name="Скачать сводку CSV").click()
+            assert report.value.suggested_filename == "b2w-portfolio-activity-30d.csv"
+            assert report.value.path().read_text().splitlines()[1].endswith(",BTC,1,1,1")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.get_by_text("Импортировать CSV", exact=True).click()
             page.get_by_label("CSV портфеля").set_input_files(

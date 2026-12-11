@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 from app.pilot.backup import copy_database
+from app.pilot.diagnostics import snapshot
 from app.pilot.store import Store
 
 
@@ -19,6 +20,9 @@ def test_backup_reopens_data_and_restore_invalidates_sessions_and_queued_deliver
     store = Store(source)
     store.change_position(101, "BTC", Decimal(2), Decimal(60), now)
     store.start_session("session-digest", 101, now + 300, now)
+    store.worker_started(now, True)
+    store.worker_cycle_started(now)
+    store.worker_cycle_finished(now + 1, 2)
     store.ingest_quote("BTC", Decimal(99), now, now)
     for uid in (101, 202, 303):
         store.create_alert(uid, "BTC", "above", Decimal(100), now)
@@ -30,6 +34,8 @@ def test_backup_reopens_data_and_restore_invalidates_sessions_and_queued_deliver
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
     copy_database(backup, target, restore=True)
     restored = Store(target)
+    assert snapshot(backup, now + 60)["worker_state"] == "running"
+    assert snapshot(target, now + 60)["worker_state"] == "not_started"
     assert restored.portfolio(101, now + 60)["total_value"] == "202"
     assert restored.position_history(101)[0]["quantity"] == "2"
     assert restored.session_user("session-digest", now + 60) is None

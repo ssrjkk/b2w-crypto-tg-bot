@@ -238,18 +238,21 @@ def run_cycle(
     http: httpx.Client,
     config: Config,
     clock: Callable[[], int] = _epoch,
-) -> None:
+) -> int:
+    valid = 0
     for quote in poll_quotes(http, clock, config.coingecko_key):
         now = clock()
         if _fresh(quote.observed_at, now):
             store.ingest_quote(quote.symbol, quote.price, quote.observed_at, now)
+            valid += 1
 
     if not config.token or not config.allowed_chat_ids:
-        return
+        return valid
     store.reap_uncertain(clock())
     for _ in range(DELIVERY_BATCH):
         if not _deliver_next(store, http, config, clock):
             break
+    return valid
 
 
 def main() -> int:
@@ -265,13 +268,16 @@ def main() -> int:
     from app.pilot.store import Store
 
     store = Store(config.db_path)
+    store.worker_started(_epoch(), bool(config.token and config.allowed_chat_ids))
     # httpx logs request URLs at INFO (including the Telegram token).
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     try:
         with httpx.Client(timeout=10.0, follow_redirects=False, trust_env=False) as http:
             while True:
-                run_cycle(store, http, config)
+                store.worker_cycle_started(_epoch())
+                count = run_cycle(store, http, config)
+                store.worker_cycle_finished(_epoch(), count)
                 time.sleep(POLL_INTERVAL)
     except KeyboardInterrupt:
         return 0
