@@ -33,6 +33,7 @@ async def cmd_help(message: Message) -> None:
         "/airdrops - View airdrop campaigns\n"
         "/settings - Bot settings\n\n"
         "All actions are user-initiated and audited."
+        "\n\nMade by ssrjkk"
     )
     await message.answer(help_text, parse_mode="Markdown")
 
