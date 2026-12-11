@@ -1,0 +1,26 @@
+/* B2W editorial typography. Source licenses are next to the font files. */
+@font-face {
+  font-family: "Literata";
+  src: url("literata-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 750;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Literata";
+  src: url("literata-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 580;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Golos Text";
+  src: url("golos-text.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  --b2w-heading: "Literata", Georgia, serif;
+  --b2w-interface: "Golos Text", system-ui, sans-serif;
+}

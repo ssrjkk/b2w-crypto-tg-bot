@@ -22,9 +22,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:image" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/og-card.png">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/type/b2w-fonts.css">
 <style>
 /* ============ tokens ============ */
 :root{
@@ -45,8 +43,8 @@
   --amber:#F59E0B;      /* алерты */
   --gold:#EAB308;
   --ring:#FFFFFF;
-  --font-ui:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --font-mono:'Fira Code',ui-monospace,'Cascadia Mono',monospace;
+  --font-ui:var(--b2w-interface, system-ui, sans-serif);
+  --font-data:var(--b2w-interface, system-ui, sans-serif);
 }
 /* ============ base ============ */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -63,11 +61,12 @@ body::before{
   content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 96px);
 }
-h1,h2,h3{color:var(--fg);line-height:1.14;letter-spacing:-.015em;font-weight:600}
+h1,h2,h3{font-family:var(--b2w-heading, Georgia, serif);color:var(--fg);line-height:1.14;letter-spacing:-.025em;font-weight:600;font-optical-sizing:auto}
 a{color:var(--mint);text-decoration:none;transition:color .2s ease}
 a:hover{color:#6EE7B7}
 img,svg{display:block;max-width:100%}
 button{font:inherit;cursor:pointer}
+.tk,.dc-val,.dc-row .pct,.p-split,.metric-v{font-variant-numeric:tabular-nums}
 .wrap{max-width:1180px;margin:0 auto;padding:0 28px;position:relative;z-index:1}
 .skip-link{
   position:absolute;left:16px;top:-64px;z-index:200;
@@ -89,7 +88,7 @@ button{font:inherit;cursor:pointer}
 .brand{display:flex;align-items:center;gap:11px;color:var(--fg);font-weight:600;font-size:18px;letter-spacing:-.01em}
 .brand:hover{color:#fff}
 .brand-mark{width:28px;height:28px;flex:none}
-.brand .sub{font-family:var(--font-mono);font-size:10.5px;color:var(--dim);border:1px solid var(--border);border-radius:99px;padding:3px 9px;margin-left:2px}
+.brand .sub{font-family:var(--font-data);font-size:10.5px;color:var(--dim);border:1px solid var(--border);border-radius:99px;padding:3px 9px;margin-left:2px}
 .topnav{display:flex;gap:26px;margin-left:auto}
 .topnav a{color:var(--muted);font-weight:500;font-size:15px;padding:6px 0}
 .topnav a:hover{color:var(--fg)}
@@ -123,7 +122,7 @@ button{font:inherit;cursor:pointer}
 .ticker:hover .ticker-track,
 .ticker.is-paused .ticker-track,
 .ticker.is-hidden .ticker-track{animation-play-state:paused}
-.tk{display:inline-flex;align-items:baseline;gap:8px;font-family:var(--font-mono);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.tk{display:inline-flex;align-items:baseline;gap:8px;font-family:var(--font-data);font-size:12.5px;color:var(--muted);white-space:nowrap}
 .tk b{color:var(--fg);font-weight:600}
 .tk .up{color:var(--mint)}
 .tk .down{color:var(--red-t)}
@@ -131,7 +130,7 @@ button{font:inherit;cursor:pointer}
   position:absolute;left:0;top:0;bottom:0;z-index:2;
   display:flex;align-items:center;gap:10px;padding:0 16px;
   background:var(--elev);border-right:1px solid var(--border-soft);
-  font-family:var(--font-mono);font-size:11px;color:var(--amber);
+  font-family:var(--font-data);font-size:11px;color:var(--amber);
 }
 .ticker-flag i{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none;animation:pulse 2.2s ease infinite}
 @keyframes pulse{50%{opacity:.35}}
@@ -146,20 +145,21 @@ button{font:inherit;cursor:pointer}
 .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:52px;align-items:center}
 .hero-chip{
   display:inline-flex;align-items:center;gap:9px;
-  font-family:var(--font-mono);font-size:12.5px;color:var(--mint);
+  font-family:var(--font-data);font-size:12.5px;color:var(--mint);
   background:var(--card);border:1px solid var(--border);border-radius:999px;padding:8px 16px;
 }
 .hero-chip i{width:7px;height:7px;border-radius:50%;background:var(--green-hi);flex:none}
-.hero h1{font-size:clamp(38px,4.1vw,56px);font-weight:700;margin:22px 0 20px;letter-spacing:-.02em}
+.hero h1{font-size:clamp(38px,4.1vw,56px);font-weight:580;margin:22px 0 20px;letter-spacing:-.035em}
 .hero h1 .h1-alt{display:block;color:var(--mint)}
+.hero h1 .h1-alt em{font-weight:inherit}
 .hero-sub{font-size:17.5px;color:var(--muted);max-width:34em}
 .hero-sub b{color:var(--fg);font-weight:600}
 .hero-cta{display:flex;gap:13px;flex-wrap:wrap;margin-top:30px}
-.hero-stack{margin-top:24px;font-family:var(--font-mono);font-size:13px;color:var(--dim)}
+.hero-stack{margin-top:24px;font-family:var(--font-data);font-size:13px;color:var(--dim)}
 /* ============ editorial collage ============ */
 .hero-collage{position:relative;min-width:0;margin:0;border:1px solid #30292f;border-radius:20px;overflow:hidden;background:#171217}
 .hero-collage img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
-.hero-collage-note{padding:9px 14px;color:#c1b7bd;font:11px/1.45 var(--font-mono);border-top:1px solid #30292f}
+.hero-collage-note{padding:9px 14px;color:#c1b7bd;font:11px/1.45 var(--font-data);border-top:1px solid #30292f}
 .demo-head{display:flex;align-items:center;gap:16px}
 .demo-head img{width:70px;height:auto;flex:none}
 .demo-caption{display:flex;gap:13px;align-items:center;min-width:0}
@@ -178,13 +178,13 @@ button{font:inherit;cursor:pointer}
 .metrics-band{border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);background:var(--elev);margin-top:36px}
 .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border-soft)}
 .metric{background:var(--elev);padding:30px 26px}
-.metric-v{font-family:var(--font-mono);font-size:38px;font-weight:700;color:var(--mint);line-height:1}
+.metric-v{font-family:var(--font-data);font-size:38px;font-weight:700;color:var(--mint);line-height:1}
 .metric-v small{font-size:19px}
 .metric-l{font-size:14px;color:var(--muted);margin-top:10px;line-height:1.5}
 /* ============ sections ============ */
 .sec{padding:92px 0}
 .sec-head{max-width:660px;margin-bottom:48px}
-.sec-kicker{font-family:var(--font-mono);font-size:12.5px;color:var(--mint);display:block;margin-bottom:13px}
+.sec-kicker{font-family:var(--font-data);font-size:12.5px;color:var(--mint);display:block;margin-bottom:13px}
 .sec-title{font-size:clamp(29px,3.3vw,42px);font-weight:700;margin-bottom:14px}
 .sec-sub{font-size:16.5px;color:var(--muted)}
 /* ============ features ============ */
@@ -210,7 +210,7 @@ button{font:inherit;cursor:pointer}
   content:"";position:absolute;left:0;top:-4px;width:9px;height:9px;border-radius:50%;
   background:var(--green-hi);
 }
-.how-num{font-family:var(--font-mono);font-size:12px;line-height:30px;color:var(--dim);display:block;margin-bottom:8px}
+.how-num{font-family:var(--font-data);font-size:12px;line-height:30px;color:var(--dim);display:block;margin-bottom:8px}
 .how-step h3{font-size:17px;font-weight:600;margin-bottom:8px}
 .how-step p{font-size:14.5px;color:var(--muted)}
 /* ============ demo ============ */
@@ -226,7 +226,7 @@ button{font:inherit;cursor:pointer}
 .preset:hover{border-color:#2E3A36}
 .preset[aria-pressed="true"]{border-color:var(--green-hi);background:#0C1410}
 .preset .p-name{font-weight:600;font-size:15px}
-.preset .p-split{font-family:var(--font-mono);font-size:12px;color:var(--dim);margin-left:auto}
+.preset .p-split{font-family:var(--font-data);font-size:12px;color:var(--dim);margin-left:auto}
 .preset .p-radio{
   width:16px;height:16px;border-radius:50%;border:2px solid #2E3A36;flex:none;transition:border-color .2s ease;
 }
@@ -244,9 +244,9 @@ button{font:inherit;cursor:pointer}
   display:flex;flex-direction:column;gap:22px;
 }
 .dc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dc-title{font-family:var(--font-mono);font-size:12px;color:var(--dim);letter-spacing:.1em}
+.dc-title{font-family:var(--font-data);font-size:12px;color:var(--dim);letter-spacing:.1em}
 .dc-badge{
-  font-family:var(--font-mono);font-size:11px;color:var(--gold);
+  font-family:var(--font-data);font-size:11px;color:var(--gold);
   border:1px solid rgba(234,179,8,.35);border-radius:99px;padding:5px 13px;
 }
 .dc-body{display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center}
@@ -256,31 +256,31 @@ button{font:inherit;cursor:pointer}
 .dc-center{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
 }
-.dc-val{font-family:var(--font-mono);font-size:30px;font-weight:700;color:var(--fg)}
-.dc-asset{font-family:var(--font-mono);font-size:11.5px;color:var(--dim);letter-spacing:.1em}
+.dc-val{font-family:var(--font-data);font-size:30px;font-weight:700;color:var(--fg)}
+.dc-asset{font-family:var(--font-data);font-size:11.5px;color:var(--dim);letter-spacing:.1em}
 .dc-rows{display:grid;gap:15px;min-width:0}
 .dc-row{display:grid;grid-template-columns:44px 1fr 52px;gap:12px;align-items:center}
-.dc-row .a{font-family:var(--font-mono);font-size:13px;font-weight:600}
+.dc-row .a{font-family:var(--font-data);font-size:13px;font-weight:600}
 .dc-row .a.btc{color:var(--amber)}
 .dc-row .a.eth{color:var(--mint)}
 .dc-bar{height:9px;border-radius:99px;background:#10141A;border:1px solid var(--border-soft);overflow:hidden}
 .dc-bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
 .dc-bar .i-btc{background:var(--amber)}
 .dc-bar .i-eth{background:var(--mint)}
-.dc-row .pct{font-family:var(--font-mono);font-size:13px;color:var(--muted);text-align:right}
-.dc-note{font-family:var(--font-mono);font-size:11px;color:var(--dim);border-top:1px dashed var(--border);padding-top:14px}
+.dc-row .pct{font-family:var(--font-data);font-size:13px;color:var(--muted);text-align:right}
+.dc-note{font-family:var(--font-data);font-size:11px;color:var(--dim);border-top:1px dashed var(--border);padding-top:14px}
 /* ============ CTA ============ */
 .cta{padding:100px 0 92px;border-top:1px solid var(--border-soft);text-align:center;background:var(--elev)}
 .cta h2{font-size:clamp(31px,3.7vw,48px);font-weight:700;max-width:21ch;margin:0 auto 18px}
 .cta p{max-width:42em;margin:0 auto;color:var(--muted);font-size:16.5px}
 .cta-actions{display:flex;gap:13px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-.cta-stack{margin-top:24px;font-family:var(--font-mono);font-size:13px;color:var(--dim)}
+.cta-stack{margin-top:24px;font-family:var(--font-data);font-size:13px;color:var(--dim)}
 /* ============ footer ============ */
 .footer{background:var(--bg);border-top:1px solid var(--border-soft);padding:36px 0}
 .footer-in{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
 .footer-brand{display:flex;align-items:center;gap:10px;color:var(--fg);font-weight:600;font-size:16px}
 .footer-brand .brand-mark{width:24px;height:24px}
-.footer-proj{font-family:var(--font-mono);font-size:12.5px;color:var(--dim)}
+.footer-proj{font-family:var(--font-data);font-size:12.5px;color:var(--dim)}
 .footer-links{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap}
 .footer-links a{font-size:14px;font-weight:500;color:var(--muted)}
 .footer-links a:hover{color:var(--fg)}
@@ -392,7 +392,7 @@ button{font:inherit;cursor:pointer}
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <p class="hero-chip"><i aria-hidden="true"></i>Учебный режим · без реальных сделок</p>
-      <h1>Портфель и алерты <span class="h1-alt">в Telegram</span></h1>
+      <h1>Портфель и алерты <span class="h1-alt">в <em>Telegram</em></span></h1>
       <p class="hero-sub"><b>B2W Crypto</b> помогает следить за активами и узнавать, когда цена пересекает заданный порог. На сайте можно попробовать учебный портфель.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#demo">Открыть демо портфеля</a>

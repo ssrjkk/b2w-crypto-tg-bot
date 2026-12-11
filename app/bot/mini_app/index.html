@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Crypto Platform</title>
+    <link rel="stylesheet" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/assets/type/b2w-fonts.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         * {
@@ -26,7 +27,7 @@
         }
         
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: var(--b2w-interface, 'Golos Text', system-ui, sans-serif);
             background: var(--bg);
             color: var(--text);
             min-height: 100vh;
@@ -345,6 +346,23 @@
             align-items: center;
             justify-content: center;
             font-size: 24px;
+        }
+        h1, h2, h3 {
+            font-family: var(--b2w-heading, 'Literata', Georgia, serif);
+            font-optical-sizing: auto;
+        }
+        button, input, select, textarea {
+            font-family: inherit;
+        }
+        .balance-amount, .quote-value, #total-trades, #total-airdrops, #trade-amount {
+            font-variant-numeric: tabular-nums;
+        }
+        .trade-row {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .form-select, .trade-input {
+            width: 100%;
+            min-width: 0;
         }
     </style>
 </head>
