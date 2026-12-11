@@ -172,6 +172,27 @@ try:
                 page.get_by_role("button", name="Скачать CSV").click()
             assert downloaded.value.suggested_filename == "b2w-portfolio.csv"
             assert downloaded.value.path().read_text().splitlines()[1] == "BTC,2,90,202,22"
+            page.get_by_text("Журнал операций", exact=True).click()
+            page.get_by_label("Объём записи").fill("2")
+            page.get_by_label("Цена единицы, USD").fill("100")
+            page.get_by_role("button", name="Записать операцию").click()
+            expect(page.get_by_text("Покупка · BTC", exact=True)).to_be_visible()
+            page.get_by_label("Тип операции").select_option("sell")
+            page.get_by_label("Объём записи").fill("1")
+            page.get_by_label("Цена единицы, USD").fill("120")
+            page.get_by_label("Комиссия операции, USD").fill("1")
+            page.get_by_role("button", name="Записать операцию").click()
+            expect(page.locator("#operation-summary")).to_contain_text("Результат продаж: 19.00 USD")
+            with page.expect_download() as ledger:
+                page.get_by_role("button", name="Скачать операции CSV").click()
+            assert ledger.value.suggested_filename == "b2w-operations-30d.csv"
+            assert "19.00" in ledger.value.path().read_text()
+            sale = page.locator("#operation-items li").filter(has_text="Продажа · BTC")
+            sale.get_by_role("button", name="Отменить запись").click()
+            sale.get_by_role("button", name="Подтвердить отмену").click()
+            expect(page.locator("#operation-summary")).to_contain_text("Пока нет продаж.")
+            expect(sale.get_by_text("Запись отменена.", exact=True)).to_be_visible()
+            page.get_by_text("Журнал операций", exact=True).click()
             page.get_by_text("История изменений портфеля", exact=True).click()
             expect(page.get_by_text("BTC · Добавлена", exact=True)).to_be_visible()
             page.get_by_label("Количество").fill("3")

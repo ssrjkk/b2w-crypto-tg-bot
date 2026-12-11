@@ -60,6 +60,30 @@
         <ul id="import-items" class="list" aria-label="Предпросмотр импорта" aria-live="polite"></ul>
         <button id="import-apply" class="btn primary" type="button" hidden>Подтвердить импорт</button>
       </details>
+      <details id="operations-panel" class="card editor">
+        <summary>Журнал операций</summary>
+        <p class="note">Запиши то, что уже произошло. Журнал не выставляет заявки, не трогает кошелёк и не меняет ручные позиции выше.</p>
+        <form id="operation-form">
+          <div class="fields">
+            <label>Дата операции (UTC)<input name="day" type="date" min="2009-01-03" required></label>
+            <label>Актив операции<select name="symbol"><option>BTC</option><option>ETH</option></select></label>
+            <label>Тип операции<select name="side"><option value="buy">Покупка</option><option value="sell">Продажа</option></select></label>
+            <label>Объём записи<input name="quantity" type="text" inputmode="decimal" required maxlength="42"></label>
+            <label>Цена единицы, USD<input name="price" type="text" inputmode="decimal" required maxlength="42"></label>
+            <label>Комиссия операции, USD<input name="fee" type="text" inputmode="decimal" value="0" maxlength="42"></label>
+          </div>
+          <button class="btn primary" type="submit">Записать операцию</button>
+        </form>
+        <div class="fields">
+          <label>Период отчёта (UTC)
+            <select id="operation-days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option><option value="365">365 дней</option></select>
+          </label>
+        </div>
+        <p class="note">Результат считается только по записанным продажам, с учётом комиссий и средней себестоимости более ранних покупок. Это не налоговый отчёт.</p>
+        <p id="operation-summary" role="status" class="note"></p>
+        <ul id="operation-items" class="list" aria-label="Записанные операции"></ul>
+        <button id="operation-export" class="btn" type="button">Скачать операции CSV</button>
+      </details>
       <details id="portfolio-activity" class="card editor">
         <summary>Активность за период</summary>
         <p class="note">Изменения ручных записей. Это не сделки и не доходность.</p>
@@ -94,7 +118,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
-  let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, importContent=null;
+  let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, operationsSerial=0, operationAttempt=null, importContent=null;
   const active=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
@@ -119,8 +143,10 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function endSession(status){
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
-    for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items'])$(id).replaceChildren();
+    for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
     $('total-value').textContent='—';$('portfolio-note').textContent='';
+    operationAttempt=null;$('operation-form').reset();$('operations-panel').open=false;
+    $('operation-summary').textContent='';$('operation-days').value='30';
     $('activity-total').textContent='';$('portfolio-activity').open=false;$('activity-days').value='7';
     $('position-history').open=false;resetImport();resetAlertForm();$('position-form').reset();notice();controls(false);
     const denied=status===403;
@@ -383,6 +409,39 @@ window.addEventListener('DOMContentLoaded', () => {
       if(latest())total.textContent=err.message;
     }
   }
+  async function loadOperations(){
+    const serial=++operationsSerial,token=accessToken,days=$('operation-days').value;
+    const box=$('operation-items'),summary=$('operation-summary');
+    if(!token)return;
+    const latest=()=>serial===operationsSerial&&token===accessToken&&$('operations-panel').open;
+    box.replaceChildren();summary.textContent='Загрузка журнала…';
+    try{
+      const data=await request('/operations?days='+days);
+      if(!latest())return;
+      const rows=items(data);
+      if(!rows.length){summary.textContent='За этот период записей нет.';return;}
+      const outcome=data.realized_usd==null?'Пока нет продаж.':'Результат продаж: '+data.realized_usd+' USD.';
+      summary.textContent=data.start+' — '+data.end+' UTC · Покупок: '+data.buy_count+' · Продаж: '+data.sale_count+'. '+outcome
+        +(data.records>rows.length?' На экране последние 100 записей, полный период в CSV.':'');
+      for(const row of rows){
+        const li=e('li');
+        const label=row.side==='buy'?'Покупка':'Продажа';
+        li.append(e('strong',label+' · '+row.symbol),e('p',row.day+' · '+row.quantity+' × '+row.price+' USD · Комиссия: '+row.fee+' USD','note'));
+        if(row.voided){li.append(e('p','Запись отменена.','note'));box.append(li);continue;}
+        if(row.realized_usd!=null)li.append(e('p','Результат: '+row.realized_usd+' USD','note'));
+        const ask=button('Отменить запись',()=>{
+          ask.hidden=true;confirm.hidden=false;cancel.hidden=false;confirm.focus();
+        });
+        const confirm=button('Подтвердить отмену',()=>mutate(
+          ()=>request('/operations/'+row.id+'/void',{method:'POST'}),loadOperations,'Запись отменена.'));
+        const cancel=button('Оставить запись',()=>{
+          ask.hidden=false;confirm.hidden=true;cancel.hidden=true;ask.focus();
+        });
+        confirm.hidden=true;cancel.hidden=true;
+        const actions=e('div',undefined,'actions');actions.append(ask,confirm,cancel);li.append(actions);box.append(li);
+      }
+    }catch(err){if(latest())summary.textContent=err.message;}
+  }
   const renderers={alerts:showAlerts,portfolio:showPortfolio};
   async function load(target=view,quiet=false){
     if(!accessToken)return;
@@ -477,6 +536,35 @@ window.addEventListener('DOMContentLoaded', () => {
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     },'CSV подготовлен.','Готовим CSV…');
   }
+  const operationForm=$('operation-form');
+  function setOperationDate(){
+    const utc=new Date().toISOString().slice(0,10);
+    operationForm.elements.day.max=utc;
+    if(!operationForm.elements.day.value)operationForm.elements.day.value=utc;
+  }
+  $('operations-panel').addEventListener('toggle',()=>{
+    if($('operations-panel').open){setOperationDate();void loadOperations();}
+  });
+  $('operation-days').addEventListener('change',()=>void loadOperations());
+  $('operation-export').addEventListener('click',()=>{
+    const days=$('operation-days').value;
+    void downloadCsv('/operations.csv?days='+days,'b2w-operations-'+days+'d.csv');
+  });
+  operationForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(locked||!accessToken)return;
+    try{
+      const f=operationForm.elements;
+      const fields={day:f.day.value,symbol:f.symbol.value,side:f.side.value,quantity:decimal(f.quantity.value),
+        price:decimal(f.price.value),fee:decimal(f.fee.value||'0',{zero:true})};
+      const payload=JSON.stringify(fields);
+      if(operationAttempt?.payload!==payload)operationAttempt={payload,id:crypto.randomUUID()};
+      const request_id=operationAttempt.id;
+      void mutate(()=>request('/operations',{method:'POST',body:{...fields,request_id}}),async()=>{
+        operationAttempt=null;operationForm.reset();setOperationDate();await loadOperations();
+      },'Операция записана.');
+    }catch(err){notice(err.message,true);}
+  });
   $('portfolio-export').addEventListener('click',()=>void downloadCsv('/portfolio.csv','b2w-portfolio.csv'));
   $('portfolio-activity').addEventListener('toggle',()=>{
     if($('portfolio-activity').open)void loadPortfolioActivity();

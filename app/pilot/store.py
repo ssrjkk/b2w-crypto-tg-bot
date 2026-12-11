@@ -8,11 +8,14 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Iterator
 
+from app.pilot.ledger import InvalidLedger, MissingOperation, evaluate
+
 SYMBOLS = ("BTC", "ETH")
 MAX_QUOTE_AGE = 300
 _HISTORY_WINDOW = 86_400
 _HISTORY_BUCKET = 900
 POSITION_HISTORY_LIMIT = 500
+_LEDGER_LIMIT = 2000
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quotes (
     symbol TEXT PRIMARY KEY, price TEXT NOT NULL, observed_at INTEGER NOT NULL
@@ -50,6 +53,20 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS pilot_delivery_state ON deliveries(status, id);
 CREATE INDEX IF NOT EXISTS pilot_delivery_alert ON deliveries(alert_id, id);
+CREATE TABLE IF NOT EXISTS operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    request_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL CHECK(symbol IN ('BTC', 'ETH')),
+    side TEXT NOT NULL CHECK(side IN ('buy', 'sell')),
+    quantity TEXT NOT NULL,
+    price TEXT NOT NULL,
+    fee TEXT NOT NULL,
+    voided INTEGER NOT NULL DEFAULT 0 CHECK(voided IN (0, 1)),
+    UNIQUE (user_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS pilot_operation_order ON operations(user_id, day, id);
 CREATE TABLE IF NOT EXISTS worker_health (
     id INTEGER PRIMARY KEY CHECK(id=1),
     started_at INTEGER NOT NULL,
@@ -234,6 +251,54 @@ class Store:
                 }
             )
         return {"items": items, "total_value": number_text(total) if complete else None}
+
+    @staticmethod
+    def _operations(con: sqlite3.Connection, user: int) -> list[dict]:
+        return [
+            dict(row)
+            for row in con.execute(
+                """SELECT id, day, symbol, side, quantity, price, fee, voided
+                   FROM operations WHERE user_id=? ORDER BY day, id""",
+                (user,),
+            )
+        ]
+
+    def operations(self, user: int) -> list[dict]:
+        with self._connection() as con:
+            return self._operations(con, user)
+
+    def add_operation(self, user: int, request_id: str, fields: tuple[str, ...]) -> int:
+        with self._connection(True) as con:
+            prior = con.execute(
+                """SELECT id, day, symbol, side, quantity, price, fee FROM operations
+                   WHERE user_id=? AND request_id=?""",
+                (user, request_id),
+            ).fetchone()
+            if prior:
+                if tuple(prior)[1:] != fields:
+                    raise InvalidLedger("Этот ключ сохранения уже использован для другой записи.")
+                return int(prior["id"])
+            size = con.execute(
+                "SELECT COUNT(*) FROM operations WHERE user_id=?", (user,)
+            ).fetchone()[0]
+            if size >= _LEDGER_LIMIT:
+                raise InvalidLedger("Достигнут предел журнала пилота (2000 записей).")
+            cur = con.execute(
+                """INSERT INTO operations(user_id, request_id, day, symbol, side, quantity, price, fee)
+                   VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
+                (user, request_id, *fields),
+            )
+            evaluate(self._operations(con, user))
+            return int(cur.lastrowid)
+
+    def void_operation(self, user: int, item_id: int) -> None:
+        with self._connection(True) as con:
+            cursor = con.execute(
+                "UPDATE operations SET voided=1 WHERE user_id=? AND id=?", (user, item_id)
+            )
+            if not cursor.rowcount:
+                raise MissingOperation
+            evaluate(self._operations(con, user))
 
     def position_activity(self, user: int, start: int, through: int) -> tuple[list[dict], bool]:
         """Count the owner's own edits by UTC day; this is not a trade ledger."""

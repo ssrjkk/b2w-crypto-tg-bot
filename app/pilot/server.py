@@ -13,16 +13,18 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Literal
 from urllib.parse import parse_qsl
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from app.pilot.ledger import InvalidLedger, MissingOperation, period_report
 from app.pilot.store import AlertConflict, MissingAlert, Store, bounded_decimal
 
 Symbol = Literal["BTC", "ETH"]
@@ -103,6 +105,16 @@ class Position(BaseModel):
 
 class PortfolioImport(BaseModel):
     content: str = Field(min_length=1, max_length=4096)
+
+
+class OperationEntry(BaseModel):
+    request_id: UUID
+    day: date
+    symbol: Symbol
+    side: Literal["buy", "sell"]
+    quantity: str = Field(min_length=1, max_length=42)
+    price: str = Field(min_length=1, max_length=42)
+    fee: str = Field(default="0", min_length=1, max_length=42)
 
 
 def telegram_user(init_data: str, bot_token: str, now: int) -> int | None:
@@ -324,6 +336,77 @@ def alert_events(item_id: int, request: Request, uid: int = Depends(own_user)):
             for row in rows
         ]
     }
+
+
+def _journal_period(request: Request, uid: int, days: int) -> dict:
+    end = datetime.fromtimestamp(now(request), tz=timezone.utc).date()
+    start = end - timedelta(days=days - 1)
+    return period_report(get_store(request).operations(uid), start.isoformat(), end.isoformat())
+
+
+@routes.get("/api/pilot/operations")
+def list_operations(
+    request: Request, days: int = Query(30, ge=1, le=365), uid: int = Depends(own_user)
+):
+    report = _journal_period(request, uid, days)
+    return {**report, "items": report["items"][:100]}
+
+
+@routes.get("/api/pilot/operations.csv")
+def export_operations(
+    request: Request, days: int = Query(30, ge=1, le=365), uid: int = Depends(own_user)
+):
+    output = io.StringIO(newline="")
+    columns = (
+        "id",
+        "day",
+        "symbol",
+        "side",
+        "quantity",
+        "price",
+        "fee",
+        "voided",
+        "gross_usd",
+        "realized_usd",
+    )
+    writer = csv.writer(output)
+    writer.writerow(columns)
+    for row in _journal_period(request, uid, days)["items"]:
+        writer.writerow(row[key] for key in columns)
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="b2w-operations-{days}d.csv"'},
+    )
+
+
+@routes.post("/api/pilot/operations", status_code=201)
+def record_operation(body: OperationEntry, request: Request, uid: int = Depends(own_user)):
+    today = datetime.fromtimestamp(now(request), tz=timezone.utc).date()
+    if not date(2009, 1, 3) <= body.day <= today:
+        raise HTTPException(422, "Укажите дату операции от 03.01.2009 до сегодняшней (UTC).")
+    values = [_amount(body.quantity), _amount(body.price), _amount(body.fee, zero=True)]
+    canonical = tuple(format(value.normalize(), "f") if value else "0" for value in values)
+    try:
+        item_id = get_store(request).add_operation(
+            uid, str(body.request_id), (body.day.isoformat(), body.symbol, body.side, *canonical)
+        )
+    except InvalidLedger as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"id": item_id}
+
+
+@routes.post("/api/pilot/operations/{item_id}/void")
+def void_operation(item_id: int, request: Request, uid: int = Depends(own_user)):
+    if not 1 <= item_id <= (1 << 63) - 1:
+        raise HTTPException(404, "Запись не найдена.")
+    try:
+        get_store(request).void_operation(uid, item_id)
+    except MissingOperation as exc:
+        raise HTTPException(404, "Запись не найдена.") from exc
+    except InvalidLedger as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"voided": True}
 
 
 @routes.get("/api/pilot/portfolio")

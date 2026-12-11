@@ -103,6 +103,25 @@ record additions, updates and removals in the retained journal. They do not
 count trades or measure returns. If the 500-entry retention may cut into the
 period, the app and CSV mark the results as potentially incomplete.
 
+## Manual operations journal
+
+The journal is separate from manual portfolio balances. Record historical
+BTC or ETH buys and sells with a UTC date, quantity, unit price and USD fee.
+The app does not send orders, connect a wallet or change the manual holdings.
+The report for 7, 30, 90 or 365 UTC days includes only recorded operations.
+A sale is valued against weighted-average cost including buy fees and
+subtracting the sale fee. Earlier purchases remain in the cost basis even
+when outside the selected period. Each realized sale is reported to cents
+(half-even); the total sums those reported cents. No recorded sale means no
+realized result, not zero return.
+
+A correction marks the original record void; it remains visible in the
+journal and CSV. The server rejects any mutation that would leave a sale
+without holdings at its date. On the same date entries are ordered by ID.
+Identical retries with the same request ID are safe. Maximum 2,000 records
+per account; the screen shows the latest 100 in the selected period and CSV
+includes that full period. This is not a brokerage statement or tax report.
+
 ## Operator diagnostics
 
 On the pilot host, read the diagnostic snapshot as the service owner:

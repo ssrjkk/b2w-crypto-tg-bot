@@ -468,3 +468,86 @@ def test_portfolio_activity_labels_capped_and_empty_history(tmp_path, monkeypatc
         empty = client.get(base, headers=other).json()
         assert empty["history_limit_reached"] is False
         assert empty["items"] == []
+
+
+def _op(day, seed, **fields):
+    return {
+        "day": day,
+        "request_id": f"00000000-0000-4000-8000-{seed:012d}",
+        "symbol": "BTC",
+        "side": "buy",
+        "quantity": "1",
+        "price": "100",
+        "fee": "0",
+        **fields,
+    }
+
+
+def test_manual_operations_private_report_void_and_no_trades(tmp_path):
+    from datetime import UTC, datetime
+
+    stamp = int(datetime(2026, 12, 11, 23, 59, tzinfo=UTC).timestamp())
+    cfg = Config(True, str(tmp_path / "operations.db"), TOKEN, SECRET, IDS)
+    with TestClient(create_app(cfg, lambda: stamp)) as client:
+        one, two = login(client, 101, stamp), login(client, 202, stamp)
+        base = "/api/pilot/operations"
+        assert client.get(base).status_code == 401
+        b1 = _op("2026-11-20", 1, quantity="2", fee="10")
+        b2 = _op("2026-12-04", 2, price="150")
+        sell = _op("2026-12-11", 3, side="sell", quantity="1.5", price="160", fee="4")
+        first = client.post(base, headers=one, json=b1)
+        assert first.status_code == 201
+        first_id = first.json()["id"]
+        retry = client.post(base, headers=one, json={**b1, "quantity": "2.00"})
+        assert retry.json()["id"] == first_id
+        assert client.post(base, headers=one, json={**b1, "price": "101"}).status_code == 409
+        assert client.post(base, headers=one, json=b2).status_code == 201
+        sale_id = client.post(base, headers=one, json=sell).json()["id"]
+        result = client.get(f"{base}?days=1", headers=one)
+        assert result.headers["cache-control"] == "no-store"
+        assert result.json()["realized_usd"] == "56.00"
+        assert result.json()["sale_count"] == 1
+        assert result.json()["buy_count"] == 0
+        assert len(result.json()["items"]) == 1
+        assert client.get(f"{base}?days=30", headers=two).json()["items"] == []
+        assert client.post(f"{base}/{sale_id}/void", headers=two).status_code == 404
+        assert client.post(f"{base}/{first_id}/void", headers=one).status_code == 409
+        csv_out = client.get(f"{base}.csv?days=1", headers=one).text.splitlines()
+        assert csv_out[1].endswith(",False,240.00,56.00")
+        assert len(client.get(f"{base}.csv?days=1", headers=two).text.splitlines()) == 1
+        assert client.get("/api/pilot/portfolio", headers=one).json()["items"] == []
+        assert client.post(f"{base}/{sale_id}/void", headers=one).status_code == 200
+        assert client.post(f"{base}/{sale_id}/void", headers=one).status_code == 200
+        result = client.get(f"{base}?days=1", headers=one).json()
+        assert result["realized_usd"] is None
+        assert result["items"][0]["voided"] is True
+        assert client.post(f"{base}/{first_id}/void", headers=one).status_code == 200
+
+
+def test_journal_rejects_future_oversales_bad_fees_and_backdating(tmp_path):
+    from datetime import UTC, datetime
+
+    stamp = int(datetime(2026, 12, 11, tzinfo=UTC).timestamp())
+    cfg = Config(True, str(tmp_path / "operations.db"), TOKEN, SECRET, IDS)
+    with TestClient(create_app(cfg, lambda: stamp)) as client:
+        auth = login(client, 101, stamp)
+        base = "/api/pilot/operations"
+        assert client.get(f"{base}?days=366", headers=auth).status_code == 422
+        assert client.post(base, headers=auth, json=_op("2026-12-12", 1)).status_code == 422
+        assert (
+            client.post(base, headers=auth, json=_op("2026-12-10", 2, quantity="0")).status_code
+            == 422
+        )
+        assert client.post(base, headers=auth, json=_op("2026-12-10", 3)).status_code == 201
+        invalid = [
+            _op("2026-12-09", 4, side="sell"),
+            _op("2026-12-10", 5, side="sell", quantity="2"),
+            _op("2026-12-10", 6, side="sell", fee="100.01"),
+            _op("2026-12-10", 7, side="sell", symbol="ETH"),
+        ]
+        for op in invalid:
+            assert client.post(base, headers=auth, json=op).status_code == 409
+        assert client.get(base, headers=auth).json()["records"] == 1
+        loss = _op("2026-12-10", 8, side="sell", price="80", fee="2")
+        assert client.post(base, headers=auth, json=loss).status_code == 201
+        assert client.get(base, headers=auth).json()["realized_usd"] == "-22.00"
