@@ -2,6 +2,8 @@
 
 import logging
 import time
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 import structlog
 from fastapi import FastAPI, Request
@@ -36,22 +38,59 @@ def setup_logging():
     )
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize the database and always release initialized resources."""
+    from app.cache.manager import get_cache
+
+    logger.info("API server starting (version=%s)", settings.app_version)
+    db_manager = get_db_manager()
+    try:
+        await db_manager.init()
+        if settings.sentry.dsn:
+            import sentry_sdk
+
+            sentry_sdk.init(
+                dsn=settings.sentry.dsn,
+                environment=settings.environment,
+                release=settings.app_version,
+            )
+        yield
+    finally:
+        logger.info("API server shutting down")
+        try:
+            await db_manager.close()
+        finally:
+            await get_cache().close()
+
+
+def mini_app_origins(url: str) -> list[str]:
+    parts = urlsplit(url)
+    if parts.scheme in {"http", "https"} and parts.hostname and not parts.username:
+        return [f"{parts.scheme}://{parts.netloc}"]
+    return []
+
+
 def create_app() -> FastAPI:
     """Create and configure FastAPI application."""
     setup_logging()
+    logger.setLevel(settings.log_level.upper())
+    debug = settings.debug and settings.environment.lower() != "production"
 
     app = FastAPI(
         title="Telegram Crypto Platform API",
         description="API for Telegram Crypto Access & Trading Platform",
         version=settings.app_version,
-        docs_url="/api/docs" if settings.debug else None,
-        redoc_url="/api/redoc" if settings.debug else None,
+        docs_url="/api/docs" if debug else None,
+        redoc_url="/api/redoc" if debug else None,
+        openapi_url="/openapi.json" if debug else None,
+        lifespan=lifespan,
     )
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"] if settings.debug else [settings.telegram.mini_app_url],
-        allow_credentials=True,
+        allow_origins=["*"] if debug else mini_app_origins(settings.telegram.mini_app_url),
+        allow_credentials=not debug,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -97,38 +136,6 @@ def create_app() -> FastAPI:
     app.include_router(trading.router, prefix="/api")
     app.include_router(airdrop.router, prefix="/api")
     app.include_router(dashboard.router, prefix="/api")
-
-    @app.on_event("startup")
-    async def startup_event():
-        """Initialize services on startup."""
-        logger.info("API server starting", version=settings.app_version)
-
-        db_manager = get_db_manager()
-        await db_manager.init()
-        logger.info("Database initialized")
-
-        if settings.sentry.dsn:
-            import sentry_sdk
-
-            sentry_sdk.init(
-                dsn=settings.sentry.dsn,
-                environment=settings.environment,
-                release=settings.app_version,
-            )
-            logger.info("Sentry initialized")
-
-    @app.on_event("shutdown")
-    async def shutdown_event():
-        """Cleanup on shutdown."""
-        logger.info("API server shutting down")
-
-        from app.database.manager import get_db_manager
-
-        await get_db_manager().close()
-
-        from app.cache.manager import get_cache
-
-        await get_cache().close()
 
     return app
 

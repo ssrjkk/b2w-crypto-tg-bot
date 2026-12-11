@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from app.database.manager import get_db_manager, DatabaseManager
 from app.config.settings import get_settings
@@ -57,12 +58,10 @@ async def readiness(db_manager: DatabaseManager = Depends(get_db_manager)) -> He
 
     try:
         async with db_manager.session() as session:
-            await session.execute("SELECT 1")
+            await session.execute(text("SELECT 1"))
         checks["database"] = ComponentHealth(name="database", status="healthy")
-    except Exception as e:
-        checks["database"] = ComponentHealth(
-            name="database", status="unhealthy", details={"error": str(e)}
-        )
+    except Exception:
+        checks["database"] = ComponentHealth(name="database", status="unhealthy")
         overall_status = "degraded"
 
     if settings.telegram.bot_token:
@@ -94,7 +93,6 @@ async def readiness(db_manager: DatabaseManager = Depends(get_db_manager)) -> He
 async def metrics() -> dict:
     """Basic metrics endpoint."""
     from app.database.manager import get_db_manager
-    from sqlalchemy import text
 
     db_manager = get_db_manager()
     metrics_data = {"uptime_seconds": time.time() - _start_time}

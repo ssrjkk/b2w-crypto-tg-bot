@@ -1,7 +1,7 @@
 """JWT authentication module."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
@@ -41,7 +41,7 @@ class AuthService:
         self, user_id: int, telegram_id: int, username: Optional[str] = None
     ) -> Token:
         """Create JWT access token."""
-        expire = datetime.utcnow() + timedelta(minutes=self.access_token_expire_minutes)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=self.access_token_expire_minutes)
 
         to_encode = {
             "user_id": user_id,
@@ -66,7 +66,7 @@ class AuthService:
                 user_id=payload.get("user_id"),
                 telegram_id=payload.get("telegram_id"),
                 username=payload.get("username"),
-                exp=datetime.fromtimestamp(payload.get("exp", 0)),
+                exp=datetime.fromtimestamp(payload.get("exp", 0), tz=timezone.utc),
             )
         except jwt.ExpiredSignatureError:
             raise HTTPException(
@@ -91,7 +91,7 @@ class AuthService:
                 user_id=payload.get("user_id"),
                 telegram_id=payload.get("telegram_id"),
                 username=payload.get("username"),
-                exp=datetime.fromtimestamp(payload.get("exp", 0)),
+                exp=datetime.fromtimestamp(payload.get("exp", 0), tz=timezone.utc),
             )
         except Exception:
             return None

@@ -3,10 +3,18 @@
 from functools import lru_cache
 
 from pydantic import AliasChoices, Field
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class DatabaseSettings(BaseSettings):
+class EnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+class DatabaseSettings(EnvSettings):
+    # Accept the parent Settings source's nested {path: ...} without treating
+    # the operating system PATH as a database value.
+    model_config = SettingsConfigDict(populate_by_name=True, env_prefix="B2W_DB_")
+
     # Explicit alias: a bare `path` field would otherwise match the system
     # PATH environment variable (pydantic-settings matches case-insensitively),
     # making the sqlite URL `sqlite:///C:\...;D:\...` on every machine.
@@ -17,13 +25,13 @@ class DatabaseSettings(BaseSettings):
     redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
 
 
-class TelegramSettings(BaseSettings):
+class TelegramSettings(EnvSettings):
     bot_token: str = Field(default="", validation_alias="TELEGRAM_BOT_TOKEN")
     mini_app_url: str = Field(default="", validation_alias="TELEGRAM_MINI_APP_URL")
     admin_ids: list[int] = Field(default_factory=list)
 
 
-class PaymentSettings(BaseSettings):
+class PaymentSettings(EnvSettings):
     rpc_url_eth: str = Field(default="", validation_alias="RPC_URL_ETH")
     rpc_url_arbitrum: str = Field(default="", validation_alias="RPC_URL_ARBITRUM")
     rpc_url_optimism: str = Field(default="", validation_alias="RPC_URL_OPTIMISM")
@@ -31,7 +39,7 @@ class PaymentSettings(BaseSettings):
     confirmations_required: int = 12
 
 
-class TradingSettings(BaseSettings):
+class TradingSettings(EnvSettings):
     max_position_size_percent: float = 10.0
     max_slippage_percent: float = 2.0
     max_trades_per_hour: int = 10
@@ -41,12 +49,12 @@ class TradingSettings(BaseSettings):
     supported_dexes: list[str] = Field(default_factory=lambda: ["gmx", "dydx"])
 
 
-class AirdropSettings(BaseSettings):
+class AirdropSettings(EnvSettings):
     check_interval_hours: int = 24
     max_claims_per_day: int = 5
 
 
-class CelerySettings(BaseSettings):
+class CelerySettings(EnvSettings):
     broker_url: str = Field(
         default="redis://localhost:6379/0", validation_alias="CELERY_BROKER_URL"
     )
@@ -55,16 +63,16 @@ class CelerySettings(BaseSettings):
     )
 
 
-class SentrySettings(BaseSettings):
+class SentrySettings(EnvSettings):
     dsn: str = Field(default="", validation_alias="SENTRY_DSN")
     environment: str = "development"
 
 
-class Settings(BaseSettings):
+class Settings(EnvSettings):
     app_name: str = "Telegram Crypto Platform"
     app_version: str = "1.0.0"
     environment: str = "development"
-    debug: bool = True
+    debug: bool = False
     log_level: str = "INFO"
 
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
@@ -75,9 +83,7 @@ class Settings(BaseSettings):
     celery: CelerySettings = Field(default_factory=CelerySettings)
     sentry: SentrySettings = Field(default_factory=SentrySettings)
 
-    class Config:
-        env_file = ".env"
-        env_nested_delimiter = "__"
+    model_config = SettingsConfigDict(env_nested_delimiter="__")
 
 
 @lru_cache

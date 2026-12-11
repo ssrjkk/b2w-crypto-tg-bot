@@ -44,7 +44,7 @@ class CacheManager:
     @property
     def redis(self) -> Redis:
         if not self._redis:
-            redis_url = getattr(settings, "redis_url", "redis://localhost:6379/0")
+            redis_url = settings.database.redis_url
             self._redis = redis.from_url(
                 redis_url,
                 decode_responses=True,

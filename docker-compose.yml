@@ -6,10 +6,10 @@ services:
       dockerfile: Dockerfile
     container_name: crypto-platform-api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - ENVIRONMENT=production
-      - DATABASE__PATH=${DATABASE__PATH:-postgresql://postgres:postgres@db:5432/platform}
+      - DATABASE__PATH=${DATABASE__PATH:?Set DATABASE__PATH in .env}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -40,7 +40,7 @@ services:
     command: celery -A app.celery_config worker --loglevel=info --concurrency=4
     environment:
       - ENVIRONMENT=production
-      - DATABASE__PATH=${DATABASE__PATH:-postgresql://postgres:postgres@db:5432/platform}
+      - DATABASE__PATH=${DATABASE__PATH:?Set DATABASE__PATH in .env}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -61,7 +61,7 @@ services:
     command: celery -A app.celery_config beat --loglevel=info
     environment:
       - ENVIRONMENT=production
-      - DATABASE__PATH=${DATABASE__PATH:-postgresql://postgres:postgres@db:5432/platform}
+      - DATABASE__PATH=${DATABASE__PATH:?Set DATABASE__PATH in .env}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/0}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -76,10 +76,11 @@ services:
 
   nginx:
     image: nginx:latest
+    profiles: ["local-tls"]
     container_name: crypto-platform-nginx
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./ssl:/etc/nginx/ssl:ro
@@ -94,7 +95,7 @@ services:
     container_name: crypto-platform-db
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       - POSTGRES_DB=platform
     volumes:
       - postgres_data:/var/lib/postgresql/data

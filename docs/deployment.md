@@ -1,87 +1,46 @@
 # Deployment Guide
 
-## Prerequisites
+## Legacy service: private development only
 
-- Python 3.11+
-- Telegram Bot Token
-- RPC URLs for supported networks
+`app.api.main:app` is the historical API. Do not expose it to the public
+internet, use it with real funds, or use it to host the restricted pilot.
+The legacy HTML in `app/bot/mini_app/` is not served by the historical API.
 
-## Environment Variables
-
-Create `.env` file:
-
-```env
-# Telegram
-TELEGRAM_BOT_TOKEN=your_bot_token
-TELEGRAM_MINI_APP_URL=https://your-app.com
-TELEGRAM_ADMIN_IDS=123456,789012
-
-# Database
-DATABASE__PATH=data/platform.db
-
-# RPC URLs
-RPC_URL_ETH=https://mainnet.infura.io/v3/YOUR_KEY
-RPC_URL_ARBITRUM=https://arb1.arbitrum.io/rpc
-RPC_URL_OPTIMISM=https://mainnet.optimism.io/rpc
-
-# Payment Settings
-PAYMENT__INVOICE_EXPIRY_MINUTES=30
-PAYMENT__CONFIRMATIONS_REQUIRED=12
-
-# Trading Settings
-TRADING__MAX_POSITION_SIZE_PERCENT=10.0
-TRADING__MAX_SLIPPAGE_PERCENT=2.0
-TRADING__MAX_TRADES_PER_HOUR=10
-TRADING__DAILY_LOSS_LIMIT_PERCENT=5.0
-TRADING__ACTION_COOLDOWN_SECONDS=5
-```
-
-## Running in Production
-
-### 1. Install Production Dependencies
+For local SQLite:
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env
+mkdir -p data
+uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+curl -fsS http://127.0.0.1:8000/health/live
+curl -fsS http://127.0.0.1:8000/health/ready
 ```
 
-### 2. Run API Server
+Readiness checks the database and reports `checks.database.status`; a
+configured Telegram token or RPC URL is not a connectivity check.
+Debug is disabled by default. For local development only, `DEBUG=true`
+enables the API docs at `/api/docs`; `ENVIRONMENT=production` keeps
+the OpenAPI and docs endpoints disabled even if debug was set.
 
-```bash
-uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --workers 4
-```
+### Local Compose with PostgreSQL and Redis
 
-### 3. Run Telegram Bot
+1. Set `POSTGRES_PASSWORD` in your private `.env` to a unique value.
+2. Replace the SQLite path in `.env` with a matching
+   `DATABASE__PATH=postgresql://postgres:PERCENT_ENCODED_PASSWORD@db:5432/platform`.
+   URL-encode special characters in the DSN password. The API selects the
+   asyncpg driver for this URI; an explicit `postgresql+asyncpg://` URI also works.
+   A previously initialized PostgreSQL data volume retains its own credentials:
+   changing `.env` alone does not rotate its password.
+3. Remove the localhost `REDIS_URL` template line or set it to
+   `redis://redis:6379/0`; localhost inside a container is the container itself.
+4. Start only the local API and its dependencies with
+   `docker compose up -d --build api`. The API port binds to loopback.
+   Do not start historical Celery schedules against real accounts.
+5. Optional local TLS: start Nginx with
+   `docker compose --profile local-tls up -d nginx` after supplying your own
+   `ssl/cert.pem` and `ssl/key.pem`. Both proxy ports bind to loopback.
+   The proxy is not needed for the local HTTP health checks.
 
-```bash
-python -m app.bot.app
-```
-
-Or use a process manager like supervisor or systemd.
-
-## Docker Deployment
-
-```dockerfile
-FROM python:3.11-slim
-
-WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
-COPY . .
-
-EXPOSE 8000
-
-CMD ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-## Security Checklist
-
-- [ ] Use strong bot token
-- [ ] Configure admin IDs
-- [ ] Enable HTTPS
-- [ ] Set up rate limiting
-- [ ] Configure firewall
-- [ ] Use secrets management
-- [ ] Enable logging
-- [ ] Set up monitoring
+Keep live credentials out of Git, container build contexts, and screenshots.
+The Compose example deliberately requires explicit database credentials.

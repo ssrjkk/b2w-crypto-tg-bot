@@ -16,7 +16,9 @@ settings = get_settings()
 def get_database_url() -> str:
     """Get database URL from settings."""
     db_path = settings.database.path
-    if db_path.startswith("postgresql"):
+    if db_path.startswith("postgresql://"):
+        return db_path.replace("postgresql://", "postgresql+asyncpg://", 1)
+    if db_path.startswith("postgresql+asyncpg://"):
         return db_path
     return f"sqlite+aiosqlite:///{db_path}"
 
@@ -42,7 +44,7 @@ class DatabaseManager:
     def _create_engine(self):
         """Create optimized engine with connection pooling."""
         url = get_database_url()
-        echo = settings.debug
+        echo = settings.debug and settings.environment.lower() != "production"
 
         if url.startswith("sqlite"):
             engine = create_async_engine(

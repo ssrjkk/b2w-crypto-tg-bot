@@ -1,7 +1,7 @@
 """Unit tests for JWT authentication."""
 
 import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.auth.jwt import AuthService
 
@@ -49,7 +49,7 @@ class TestAuthService:
         import jwt
 
         secret_key = auth_service.secret_key
-        expired_time = datetime.utcnow() - timedelta(hours=1)
+        expired_time = datetime.now(timezone.utc) - timedelta(hours=1)
 
         expired_token = jwt.encode(
             {"user_id": 123, "telegram_id": 456, "exp": expired_time.timestamp()},

@@ -53,63 +53,20 @@ app/
 └── celery_config/     # Celery configuration
 ```
 
-## Quick Start
-
-### 1. Install Dependencies
+## Quick Start (legacy, local only)
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env
+mkdir -p data
+uvicorn app.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Configure Environment
+SQLite tables are initialized on first API startup. Check `/health/live` and
+`/health/ready`. Read [deployment notes](docs/deployment.md) before using
+PostgreSQL, Redis, or Compose. The legacy service is not a public Mini App host.
 
-Create `.env` file:
-
-```env
-# Telegram
-TELEGRAM_BOT_TOKEN=your_bot_token
-TELEGRAM_MINI_APP_URL=https://your-app.com
-
-# Database
-DATABASE__PATH=postgresql://user:pass@localhost/platform
-REDIS_URL=redis://localhost:6379/0
-
-# RPC URLs
-RPC_URL_ETH=https://your-eth-rpc
-RPC_URL_ARBITRUM=https://your-arbitrum-rpc
-RPC_URL_OPTIMISM=https://your-optimism-rpc
-
-# Celery
-CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_RESULT_BACKEND=redis://localhost:6379/1
-
-# Monitoring
-SENTRY_DSN=https://xxx@sentry.io/xxx
-```
-
-### 3. Run Database Migrations
-
-```bash
-# tables are also auto-created at startup via create_all, so this step is
-# optional for the sqlite dev flow; for postgres start here:
-alembic revision --autogenerate -m "initial"
-alembic upgrade head
-```
-
-### 4. Run the Application
-
-```bash
-# API Server
-uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload
-
-# Celery Worker
-celery -A app.celery_config worker --loglevel=info
-
-# Celery Beat (scheduler)
-celery -A app.celery_config beat --loglevel=info
-```
-
-### 5. Run Tests
+### Run Tests
 
 ```bash
 pytest tests/ -v --cov=app
@@ -162,11 +119,11 @@ pytest tests/ -v --cov=app
 | `check_daily_loss_limits` | Hourly | Check risk limits |
 | `cleanup_old_events` | Daily 2 AM | Clean old dashboard events |
 
-## Production Deployment
+## Local deployment
 
-### Docker Compose
-
-Полный рабочий файл — `docker-compose.yml` в корне репозитория: api, celery-worker, celery-beat, nginx, postgres:15-alpine, redis. Переменные окружения задаются через `.env` (`DATABASE__PATH`, `REDIS_URL`, `TELEGRAM_BOT_TOKEN`, `RPC_URL_*`, `SENTRY_DSN`; значения по умолчанию — внутри compose).
+See [the deployment guide](docs/deployment.md) for private, local-only Compose
+instructions. The legacy API and its workers are not approved for public
+deployment or for use with real funds.
 
 ### Security Checklist
 

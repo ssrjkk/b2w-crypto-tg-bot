@@ -21,21 +21,19 @@ Telegram-бот и Mini App для отслеживания криптовалю
 
 Python, FastAPI, SQLAlchemy, Redis, Celery, aiogram, JavaScript и Web3 SDK.
 
-## Быстрый старт
+## Локальный запуск исторического API
 
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-alembic upgrade head
-
-uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload
-celery -A app.celery_config worker --loglevel=info
-celery -A app.celery_config beat --loglevel=info
+mkdir -p data
+uvicorn app.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Заполните `.env` значениями Telegram, базы данных, Redis, RPC и Celery. Пример
-переменных и production-порядок запуска описаны в [docs/deployment.md](docs/deployment.md).
-Секреты не коммитьятся.
+SQLite создаёт таблицы при старте; проверка: `/health/live` и `/health/ready`.
+[Инструкция по конфигурации](docs/deployment.md) объясняет локальный Compose.
+Исторический API не предназначен для публикации или использования с реальными средствами.
+Секреты не коммитятся.
 
 ## Проверки
 
