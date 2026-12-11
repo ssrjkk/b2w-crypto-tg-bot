@@ -16,7 +16,6 @@ from playwright.sync_api import sync_playwright, expect
 from app.pilot.server import Config, create_app
 from app.pilot.store import Store
 
-root = Path(__file__).resolve().parents[1]
 token = "999999:browser-test-only"
 secret = "offline-browser-test-secret-only-abcdefghijklmnopqrstuvwxyz"
 fixture_dir = tempfile.TemporaryDirectory(prefix="b2w-pilot-smoke-")
@@ -60,6 +59,49 @@ try:
             args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
             headless=True,
         )
+        guest = browser.new_context(viewport={"width": 320, "height": 700})
+        guest.route(
+            "**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort()
+        )
+        guest_page = guest.new_page()
+        guest_page.goto(base + "/mini-app/")
+        expect(guest_page.get_by_role("heading", name="Публичное демо")).to_be_visible()
+        expect(guest_page.get_by_role("link", name="Открыть публичное демо")).to_be_visible()
+        assert guest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        guest.close()
+
+        denied = browser.new_context(viewport={"width": 320, "height": 700})
+        denied.add_init_script(
+            "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(303)) + "}};"
+        )
+        denied.route(
+            "**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort()
+        )
+        denied_page = denied.new_page()
+        denied_page.goto(base + "/mini-app/")
+        expect(denied_page.get_by_role("heading", name="Доступ ограничен")).to_be_visible()
+        expect(denied_page.get_by_role("button", name="Поставить алерт")).not_to_be_visible()
+        denied.close()
+
+        offline = browser.new_context(viewport={"width": 390, "height": 700})
+        offline.add_init_script(
+            "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(101)) + "}};"
+        )
+        offline.route(
+            "**/*",
+            lambda r: (
+                r.continue_()
+                if r.request.url.startswith(base + "/")
+                and not r.request.url.endswith("/api/pilot/session")
+                else r.abort()
+            ),
+        )
+        offline_page = offline.new_page()
+        offline_page.goto(base + "/mini-app/")
+        expect(offline_page.get_by_role("heading", name="Не удалось открыть пилот")).to_be_visible()
+        expect(offline_page.get_by_role("button", name="Повторить")).to_be_visible()
+        offline.close()
+
         for n, (width, uid) in enumerate([(390, 101), (1280, 202)]):
             ctx = browser.new_context(viewport={"width": width, "height": 850})
             ctx.add_init_script(
@@ -68,15 +110,6 @@ try:
 
             def route(r):
                 url = r.request.url
-                prefix = "https://ssrjkk.github.io/b2w-crypto-tg-bot/assets/type/"
-                if url.startswith(prefix):
-                    name = url[len(prefix) :]
-                    ext = name.split(".")[-1]
-                    return r.fulfill(
-                        body=(root / "docs/assets/type" / name).read_bytes(),
-                        content_type="font/woff2" if ext == "woff2" else "text/css",
-                        headers={"Access-Control-Allow-Origin": "*"},
-                    )
                 if url.startswith(base + "/"):
                     return r.continue_()
                 return r.abort()
@@ -86,8 +119,23 @@ try:
             failures = []
             page.on("pageerror", lambda e: failures.append(str(e)))
             store.ingest_quote("BTC", Decimal("99"), stamp + n * 4, int(time.time()))
+            store.ingest_quote("ETH", Decimal("3214"), stamp + n * 4, int(time.time()))
             page.goto(base + "/mini-app/")
             expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
+            assert page.locator(".b2w-mark").evaluate(
+                "(img) => img.complete && img.naturalWidth > 0"
+            )
+            assert page.evaluate(
+                "document.fonts.ready.then(()=>document.fonts.check('650 24px Literata'))"
+            )
+            if out := os.getenv("B2W_TEST_SCREENSHOTS"):
+                target = Path(out)
+                target.mkdir(parents=True, exist_ok=True)
+                expect(
+                    page.locator("#market-items article").last.locator("p.number")
+                ).to_contain_text("214 USD")
+                page.screenshot(path=target / f"b2w-mini-market-{width}.png", full_page=True)
             page.get_by_text("История цены за 24 ч", exact=True).first.click()
             expect(page.get_by_role("img", name="Наблюдения цены BTC за 24 часа")).to_be_visible()
             page.get_by_text("История цены за 24 ч", exact=True).last.click()
@@ -97,7 +145,8 @@ try:
             expect(page.get_by_role("button", name="BTC в избранном")).to_have_attribute(
                 "aria-pressed", "true"
             )
-            page.get_by_role("button", name="Алерты", exact=True).click()
+            page.get_by_role("button", name="Поставить алерт").click()
+            expect(page.get_by_label("Порог, USD")).to_be_focused()
             page.get_by_label("Порог, USD").fill("102")
             page.get_by_role("button", name="Создать алерт").click()
             expect(page.get_by_role("heading", name="BTC · выше 102 USD")).to_be_visible()

@@ -2,20 +2,20 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B2W Crypto — криптопортфель и ценовые алерты в Telegram</title>
-<meta name="description" content="B2W Crypto — Telegram-платформа: отслеживание криптопортфеля, ценовые уведомления, рыночная аналитика и Mini App. Учебная модель без реальных сделок. Python · aiogram · PostgreSQL.">
-<meta name="theme-color" content="#0b0f14">
+<meta name="description" content="B2W Crypto — публичное демо алертов и ручного портфеля для Telegram. На витрине учебные данные, без сделок и отправки уведомлений.">
+<meta name="theme-color" content="#080808">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SSRJKK">
 <meta property="og:title" content="B2W Crypto — криптопортфель и алерты в Telegram">
-<meta property="og:description" content="B2W Crypto — Telegram-платформа: отслеживание криптопортфеля, ценовые уведомления, рыночная аналитика и Mini App. Учебная модель без реальных сделок. Python · aiogram · PostgreSQL.">
+<meta property="og:description" content="B2W Crypto — публичное демо алертов и ручного портфеля для Telegram. На витрине учебные данные, без сделок и отправки уведомлений.">
 <meta property="og:url" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/">
 <meta property="og:locale" content="ru_RU">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="B2W Crypto — криптопортфель и алерты в Telegram">
-<meta name="twitter:description" content="B2W Crypto — Telegram-платформа: отслеживание криптопортфеля, ценовые уведомления, рыночная аналитика и Mini App. Учебная модель без реальных сделок. Python · aiogram · PostgreSQL.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='#0b0f14'/%3E%3Ctext x='32' y='42' font-family='Arial' font-size='34' font-weight='bold' fill='#e2e8f0' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+<meta name="twitter:description" content="B2W Crypto — публичное демо алертов и ручного портфеля для Telegram. На витрине учебные данные, без сделок и отправки уведомлений.">
+<link rel="icon" href="assets/b2w-mark.webp" type="image/webp">
 <link rel="canonical" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/">
 <meta property="og:image" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/og-card.png">
 <meta property="og:image:width" content="1200">
@@ -23,696 +23,59 @@
 <meta name="twitter:image" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/og-card.png">
 
 <link rel="stylesheet" href="assets/type/b2w-fonts.css">
-<style>
-/* ============ tokens ============ */
-:root{
-  --bg:#000000;
-  --elev:#0A0A0F;
-  --card:#0B0D10;
-  --card-2:#101318;
-  --fg:#F2F5F4;
-  --muted:#98A2A8;
-  --dim:#6E7A78;
-  --border:#1E2429;
-  --border-soft:#171C20;
-  --green:#15803D;      /* кнопки */
-  --green-hi:#22C55E;   /* данные */
-  --mint:#34D399;       /* рост, мелкие тексты */
-  --red:#EF4444;        /* падение */
-  --red-t:#F87171;
-  --amber:#F59E0B;      /* алерты */
-  --gold:#EAB308;
-  --ring:#FFFFFF;
-  --font-ui:var(--b2w-interface, system-ui, sans-serif);
-  --font-data:var(--b2w-interface, system-ui, sans-serif);
-}
-/* ============ base ============ */
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:96px}
-body{
-  font-family:var(--font-ui);
-  background:var(--bg);
-  color:var(--fg);
-  font-size:16.5px;line-height:1.65;
-  overflow-x:clip;
-  -webkit-font-smoothing:antialiased;
-}
-body::before{
-  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
-  background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 96px);
-}
-h1,h2,h3{font-family:var(--b2w-heading, Georgia, serif);color:var(--fg);line-height:1.14;letter-spacing:-.025em;font-weight:600;font-optical-sizing:auto}
-a{color:var(--mint);text-decoration:none;transition:color .2s ease}
-a:hover{color:#6EE7B7}
-img,svg{display:block;max-width:100%}
-button{font:inherit;cursor:pointer}
-.tk,.dc-val,.dc-row .pct,.p-split,.metric-v{font-variant-numeric:tabular-nums}
-.wrap{max-width:1180px;margin:0 auto;padding:0 28px;position:relative;z-index:1}
-.skip-link{
-  position:absolute;left:16px;top:-64px;z-index:200;
-  background:var(--green);color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;transition:top .2s ease;
-}
-.skip-link:focus{top:12px;color:#fff}
-:focus-visible{outline:2px solid var(--ring);outline-offset:3px;border-radius:6px}
-::selection{background:#14532D;color:#ECFDF5}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-
-/* ============ topbar ============ */
-.topbar{
-  position:sticky;top:0;z-index:100;
-  background:rgba(0,0,0,.82);
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-  border-bottom:1px solid var(--border-soft);
-}
-.topbar-in{display:flex;align-items:center;gap:28px;height:66px}
-.brand{display:flex;align-items:center;gap:11px;color:var(--fg);font-weight:600;font-size:18px;letter-spacing:-.01em}
-.brand:hover{color:#fff}
-.brand-mark{width:28px;height:28px;flex:none}
-.brand .sub{font-family:var(--font-data);font-size:10.5px;color:var(--dim);border:1px solid var(--border);border-radius:99px;padding:3px 9px;margin-left:2px}
-.topnav{display:flex;gap:26px;margin-left:auto}
-.topnav a{color:var(--muted);font-weight:500;font-size:15px;padding:6px 0}
-.topnav a:hover{color:var(--fg)}
-.btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:9px;
-  border-radius:999px;padding:12px 24px;font-weight:600;font-size:15.5px;
-  border:1px solid transparent;transition:background .2s ease,color .2s ease,border-color .2s ease,transform .2s ease;
-}
-.btn:hover{transform:translateY(-1px)}
-.btn-primary{background:var(--green);color:#fff}
-.btn-primary:hover{background:#166534;color:#fff}
-.btn-ghost{border-color:#2A3136;color:var(--fg);background:transparent}
-.btn-ghost:hover{border-color:var(--mint);color:#6EE7B7}
-.btn-sm{padding:9px 18px;font-size:14px}
-.topbar .btn{margin-left:8px}
-@media (max-width:768px){
-  .topnav{display:none}
-  .topbar .btn{margin-left:auto}
-  .brand .sub{display:none}
-}
-
-/* ============ ticker ============ */
-.ticker{
-  position:relative;background:var(--elev);border-bottom:1px solid var(--border-soft);
-  overflow:hidden;
-}
-.ticker-viewport{overflow:hidden}
-.ticker-track{display:flex;width:max-content;animation:marquee 52s linear infinite}
-.ticker-group{display:flex;gap:36px;padding:11px 18px 11px 18px}
-@keyframes marquee{to{transform:translateX(-50%)}}
-.ticker:hover .ticker-track,
-.ticker.is-paused .ticker-track,
-.ticker.is-hidden .ticker-track{animation-play-state:paused}
-.tk{display:inline-flex;align-items:baseline;gap:8px;font-family:var(--font-data);font-size:12.5px;color:var(--muted);white-space:nowrap}
-.tk b{color:var(--fg);font-weight:600}
-.tk .up{color:var(--mint)}
-.tk .down{color:var(--red-t)}
-.ticker-flag{
-  position:absolute;left:0;top:0;bottom:0;z-index:2;
-  display:flex;align-items:center;gap:10px;padding:0 16px;
-  background:var(--elev);border-right:1px solid var(--border-soft);
-  font-family:var(--font-data);font-size:11px;color:var(--amber);
-}
-.ticker-flag i{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none;animation:pulse 2.2s ease infinite}
-@keyframes pulse{50%{opacity:.35}}
-.ticker-flag small{color:var(--dim);font-size:10.5px}
-.ticker-viewport{padding-left:236px}
-@media (max-width:768px){
-  .ticker-flag small{display:none}
-  .ticker-viewport{padding-left:118px}
-}
-/* ============ hero ============ */
-.hero{position:relative;padding:78px 0 30px;overflow:clip}
-.hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:52px;align-items:center}
-.hero-chip{
-  display:inline-flex;align-items:center;gap:9px;
-  font-family:var(--font-data);font-size:12.5px;color:var(--mint);
-  background:var(--card);border:1px solid var(--border);border-radius:999px;padding:8px 16px;
-}
-.hero-chip i{width:7px;height:7px;border-radius:50%;background:var(--green-hi);flex:none}
-.hero h1{font-size:clamp(38px,4.1vw,56px);font-weight:580;margin:22px 0 20px;letter-spacing:-.035em}
-.hero h1 .h1-alt{display:block;color:var(--mint)}
-.hero h1 .h1-alt em{font-weight:inherit}
-.hero-sub{font-size:17.5px;color:var(--muted);max-width:34em}
-.hero-sub b{color:var(--fg);font-weight:600}
-.hero-cta{display:flex;gap:13px;flex-wrap:wrap;margin-top:30px}
-.hero-stack{margin-top:24px;font-family:var(--font-data);font-size:13px;color:var(--dim)}
-/* ============ editorial collage ============ */
-.hero-collage{position:relative;min-width:0;margin:0;border:1px solid #30292f;border-radius:20px;overflow:hidden;background:#171217}
-.hero-collage img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
-.hero-collage-note{padding:9px 14px;color:#c1b7bd;font:11px/1.45 var(--font-data);border-top:1px solid #30292f}
-.demo-head{display:flex;align-items:center;gap:16px}
-.demo-head img{width:70px;height:auto;flex:none}
-.demo-caption{display:flex;gap:13px;align-items:center;min-width:0}
-.demo-caption .demo-note{flex:1}
-.demo-candles{display:block;width:clamp(76px,10vw,126px);height:auto;flex:none}
-.how-step-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;min-height:30px}
-.how-step-top .how-num{margin:0}
-.how-arrow{display:block;width:46px;height:auto;flex:none}
-.alert-cutout{display:block;width:62px;height:42px;object-fit:contain;margin-bottom:14px}
-.how-intro{display:grid;grid-template-columns:1fr minmax(180px,260px);align-items:center;gap:30px;margin-bottom:38px}
-.how-intro .sec-head{margin:0}
-.signal-collage{margin:0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.signal-collage img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
-@media(max-width:620px){.how-intro{grid-template-columns:1fr;gap:20px}.signal-collage{max-width:220px}.demo-head img{width:56px}}
-/* ============ metrics ============ */
-.metrics-band{border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);background:var(--elev);margin-top:36px}
-.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border-soft)}
-.metric{background:var(--elev);padding:30px 26px}
-.metric-v{font-family:var(--font-data);font-size:38px;font-weight:700;color:var(--mint);line-height:1}
-.metric-v small{font-size:19px}
-.metric-l{font-size:14px;color:var(--muted);margin-top:10px;line-height:1.5}
-/* ============ sections ============ */
-.sec{padding:92px 0}
-.sec-head{max-width:660px;margin-bottom:48px}
-.sec-kicker{font-family:var(--font-data);font-size:12.5px;color:var(--mint);display:block;margin-bottom:13px}
-.sec-title{font-size:clamp(29px,3.3vw,42px);font-weight:700;margin-bottom:14px}
-.sec-sub{font-size:16.5px;color:var(--muted)}
-/* ============ features ============ */
-.feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.feat{
-  background:var(--card);border:1px solid var(--border);border-radius:20px;padding:24px;
-  transition:border-color .25s ease,transform .25s ease;
-}
-.feat:hover{border-color:#2E3A36;transform:translateY(-3px)}
-.f-ico{
-  width:42px;height:42px;border-radius:12px;background:#0D1412;border:1px solid #1D2A22;
-  color:var(--mint);display:grid;place-items:center;margin-bottom:16px;
-}
-.f-ico svg{width:21px;height:21px}
-.feat h3{font-size:17.5px;font-weight:600;margin-bottom:9px}
-.feat p{font-size:14.5px;color:var(--muted)}
-/* ============ how ============ */
-.how{background:var(--elev);border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
-.how-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;counter-reset:step}
-.how-step{position:relative;padding-top:22px}
-.how-step::before{content:"";position:absolute;left:0;top:0;right:0;height:1px;background:var(--border)}
-.how-step::after{
-  content:"";position:absolute;left:0;top:-4px;width:9px;height:9px;border-radius:50%;
-  background:var(--green-hi);
-}
-.how-num{font-family:var(--font-data);font-size:12px;line-height:30px;color:var(--dim);display:block;margin-bottom:8px}
-.how-step h3{font-size:17px;font-weight:600;margin-bottom:8px}
-.how-step p{font-size:14.5px;color:var(--muted)}
-/* ============ demo ============ */
-.demo-grid{display:grid;grid-template-columns:.92fr 1.08fr;gap:46px;align-items:stretch}
-.demo-left{display:flex;flex-direction:column;gap:20px}
-.presets{display:none;flex-direction:column;gap:10px}
-.js .presets{display:flex}
-.preset{
-  display:flex;align-items:center;gap:12px;width:100%;text-align:left;
-  background:var(--card);border:1px solid var(--border);border-radius:14px;
-  padding:14px 17px;color:var(--fg);transition:border-color .2s ease,background .2s ease;
-}
-.preset:hover{border-color:#2E3A36}
-.preset[aria-pressed="true"]{border-color:var(--green-hi);background:#0C1410}
-.preset .p-name{font-weight:600;font-size:15px}
-.preset .p-split{font-family:var(--font-data);font-size:12px;color:var(--dim);margin-left:auto}
-.preset .p-radio{
-  width:16px;height:16px;border-radius:50%;border:2px solid #2E3A36;flex:none;transition:border-color .2s ease;
-}
-.preset[aria-pressed="true"] .p-radio{border-color:var(--green-hi);background:radial-gradient(circle at center,var(--green-hi) 0 4px,transparent 5px)}
-.demo-note{
-  display:flex;gap:12px;align-items:flex-start;margin-top:auto;
-  background:var(--card);border:1px solid #2A2413;border-radius:16px;padding:16px 18px;
-  font-size:13.5px;color:var(--muted);line-height:1.6;
-}
-.demo-note svg{width:18px;height:18px;flex:none;color:var(--amber);margin-top:2px}
-.demo-note b{color:var(--amber);font-weight:600}
-/* donut card */
-.donut-card{
-  background:var(--card);border:1px solid var(--border);border-radius:24px;padding:28px;
-  display:flex;flex-direction:column;gap:22px;
-}
-.dc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dc-title{font-family:var(--font-data);font-size:12px;color:var(--dim);letter-spacing:.1em}
-.dc-badge{
-  font-family:var(--font-data);font-size:11px;color:var(--gold);
-  border:1px solid rgba(234,179,8,.35);border-radius:99px;padding:5px 13px;
-}
-.dc-body{display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center}
-.donut-wrap{position:relative;width:176px;height:176px}
-.donut-wrap svg{width:100%;height:100%}
-.donut-wrap circle{transition:stroke-dasharray .6s ease,stroke-dashoffset .6s ease}
-.dc-center{
-  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-}
-.dc-val{font-family:var(--font-data);font-size:30px;font-weight:700;color:var(--fg)}
-.dc-asset{font-family:var(--font-data);font-size:11.5px;color:var(--dim);letter-spacing:.1em}
-.dc-rows{display:grid;gap:15px;min-width:0}
-.dc-row{display:grid;grid-template-columns:44px 1fr 52px;gap:12px;align-items:center}
-.dc-row .a{font-family:var(--font-data);font-size:13px;font-weight:600}
-.dc-row .a.btc{color:var(--amber)}
-.dc-row .a.eth{color:var(--mint)}
-.dc-bar{height:9px;border-radius:99px;background:#10141A;border:1px solid var(--border-soft);overflow:hidden}
-.dc-bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
-.dc-bar .i-btc{background:var(--amber)}
-.dc-bar .i-eth{background:var(--mint)}
-.dc-row .pct{font-family:var(--font-data);font-size:13px;color:var(--muted);text-align:right}
-.dc-note{font-family:var(--font-data);font-size:11px;color:var(--dim);border-top:1px dashed var(--border);padding-top:14px}
-/* ============ CTA ============ */
-.cta{padding:100px 0 92px;border-top:1px solid var(--border-soft);text-align:center;background:var(--elev)}
-.cta h2{font-size:clamp(31px,3.7vw,48px);font-weight:700;max-width:21ch;margin:0 auto 18px}
-.cta p{max-width:42em;margin:0 auto;color:var(--muted);font-size:16.5px}
-.cta-actions{display:flex;gap:13px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-.cta-stack{margin-top:24px;font-family:var(--font-data);font-size:13px;color:var(--dim)}
-/* ============ footer ============ */
-.footer{background:var(--bg);border-top:1px solid var(--border-soft);padding:36px 0}
-.footer-in{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-.footer-brand{display:flex;align-items:center;gap:10px;color:var(--fg);font-weight:600;font-size:16px}
-.footer-brand .brand-mark{width:24px;height:24px}
-.footer-proj{font-family:var(--font-data);font-size:12.5px;color:var(--dim)}
-.footer-links{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap}
-.footer-links a{font-size:14px;font-weight:500;color:var(--muted)}
-.footer-links a:hover{color:var(--fg)}
-@media (max-width:560px){
-  .footer-in{flex-direction:column;align-items:flex-start;gap:13px}
-  .footer-links{margin-left:0}
-}
-/* ============ responsive ============ */
-@media (max-width:1080px){
-  .hero-grid{grid-template-columns:1fr;gap:30px}
-  .hero-collage{width:min(100%,680px)}
-  .demo-grid{grid-template-columns:1fr;gap:34px}
-}
-@media (max-width:900px){
-  .feat-grid{grid-template-columns:repeat(2,1fr)}
-  .how-grid{grid-template-columns:repeat(2,1fr);gap:30px}
-}
-@media (max-width:768px){
-  .sec{padding:64px 0}
-  .hero{padding-top:52px}
-  .hero h1{font-size:clamp(32px,8.6vw,42px)}
-  .metrics{grid-template-columns:repeat(2,1fr)}
-}
-@media (max-width:560px){
-  .wrap{padding:0 18px}
-  .feat-grid{grid-template-columns:1fr}
-  .how-grid{grid-template-columns:1fr;gap:26px}
-  .metrics{grid-template-columns:1fr 1fr}
-  .metric{padding:22px 18px}
-  .metric-v{font-size:30px}
-  .dc-body{grid-template-columns:1fr;justify-items:center}
-  .dc-rows{width:100%}
-  .cta-actions .btn{width:100%}
-  .hero{padding-top:30px}
-  .hero-grid{gap:22px}
-  .hero-sub{font-size:16px}
-  .hero-cta{margin-top:19px}
-  .hero-cta .btn{width:100%}
-  .hero-cta .btn-ghost,.hero-stack{display:none}
-}
-/* ============ reduced motion ============ */
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-  .ticker-track{animation:none}
-  .ticker-flag i{animation:none}
-}
-</style>
+<link rel="stylesheet" href="assets/b2w-brand.css">
+<link rel="stylesheet" href="assets/b2w-editorial.css">
+<script src="assets/b2w-demo.js" defer></script>
 </head>
 <body>
-<a class="skip-link" href="#main">Перейти к содержанию</a>
-
-<!-- ================= TOPBAR ================= -->
-<header class="topbar">
-  <div class="wrap topbar-in">
-    <a class="brand" href="#top" aria-label="B2W Crypto — к началу">
-      <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <path d="M14 2.5 24.5 8.5v11L14 25.5 3.5 19.5v-11L14 2.5Z" stroke="#22C55E" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M8.5 14h3l2-3.5 2 7 2-3.5h2" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      B2W Crypto
-      <span class="sub">учебный режим</span>
-    </a>
-    <nav class="topnav" aria-label="Основная навигация">
-      <a href="#features">Возможности</a>
-      <a href="#how">Как работает</a>
-      <a href="#demo">Демо</a>
-    </nav>
-    <a class="btn btn-ghost btn-sm" href="https://github.com/ssrjkk/b2w-crypto-tg-bot" target="_blank" rel="noopener">GitHub ↗</a>
+<a class="skip" href="#main">К содержанию</a>
+<header class="masthead" id="top">
+  <div class="frame">
+    <a href="#top" aria-label="B2W Crypto, в начало"><img class="b2w-mark" src="assets/b2w-mark.webp" width="104" height="44" alt="B2W"></a>
+    <nav aria-label="Навигация"><a href="#demo">Демо</a><a href="#how">Как работает</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
   </div>
 </header>
-
-<!-- ================= TICKER (демо-лента) ================= -->
-<div class="ticker" role="img" aria-label="Демо-лента цен: иллюстративные данные по BTC, ETH, SOL, TON и другим активам. Не рыночные данные в реальном времени.">
-  <span class="ticker-flag" aria-hidden="true"><i></i>демо-лента<small>цены иллюстративные</small></span>
-  <div class="ticker-viewport">
-    <div class="ticker-track" aria-hidden="true">
-      <div class="ticker-group">
-        <span class="tk"><b>BTC</b> 67 842 $ <span class="up">▲ 2.4%</span></span>
-        <span class="tk"><b>ETH</b> 3 189 $ <span class="down">▼ 1.1%</span></span>
-        <span class="tk"><b>SOL</b> 142.5 $ <span class="up">▲ 0.8%</span></span>
-        <span class="tk"><b>TON</b> 5.42 $ <span class="up">▲ 3.2%</span></span>
-        <span class="tk"><b>BNB</b> 598 $ <span class="down">▼ 0.4%</span></span>
-        <span class="tk"><b>XRP</b> 0.52 $ <span class="up">▲ 1.6%</span></span>
-        <span class="tk"><b>DOGE</b> 0.142 $ <span class="down">▼ 2.1%</span></span>
-        <span class="tk"><b>DOT</b> 6.84 $ <span class="up">▲ 0.5%</span></span>
-        <span class="tk"><b>AVAX</b> 28.4 $ <span class="up">▲ 1.2%</span></span>
-        <span class="tk"><b>LINK</b> 14.2 $ <span class="down">▼ 0.7%</span></span>
-      </div>
-      <div class="ticker-group">
-        <span class="tk"><b>BTC</b> 67 842 $ <span class="up">▲ 2.4%</span></span>
-        <span class="tk"><b>ETH</b> 3 189 $ <span class="down">▼ 1.1%</span></span>
-        <span class="tk"><b>SOL</b> 142.5 $ <span class="up">▲ 0.8%</span></span>
-        <span class="tk"><b>TON</b> 5.42 $ <span class="up">▲ 3.2%</span></span>
-        <span class="tk"><b>BNB</b> 598 $ <span class="down">▼ 0.4%</span></span>
-        <span class="tk"><b>XRP</b> 0.52 $ <span class="up">▲ 1.6%</span></span>
-        <span class="tk"><b>DOGE</b> 0.142 $ <span class="down">▼ 2.1%</span></span>
-        <span class="tk"><b>DOT</b> 6.84 $ <span class="up">▲ 0.5%</span></span>
-        <span class="tk"><b>AVAX</b> 28.4 $ <span class="up">▲ 1.2%</span></span>
-        <span class="tk"><b>LINK</b> 14.2 $ <span class="down">▼ 0.7%</span></span>
-      </div>
+<main class="frame" id="main" tabindex="-1">
+  <section class="hero" aria-labelledby="headline">
+    <div class="intro">
+      <p class="kicker">B2W Crypto / портфель и алерты в Telegram</p>
+      <h1 id="headline">Рынок шумит.<br>У тебя есть&nbsp;порог.</h1>
+      <p class="lead">Выбери цену, которая тебе важна. B2W помогает заметить, когда рынок её пересечёт.</p>
+      <div class="actions"><a class="button primary" href="#threshold">Проверить сигнал <span aria-hidden="true">→</span></a><a class="text-link" href="https://t.me/b2wshitpost">Читать B2W в Telegram ↗</a></div>
     </div>
-  </div>
-</div>
-
-<main id="main">
-<!-- ================= HERO ================= -->
-<section class="hero" id="top">
-  <div class="wrap hero-grid">
-    <div class="hero-copy">
-      <p class="hero-chip"><i aria-hidden="true"></i>Учебный режим · без реальных сделок</p>
-      <h1>Портфель и алерты <span class="h1-alt">в <em>Telegram</em></span></h1>
-      <p class="hero-sub"><b>B2W Crypto</b> помогает следить за активами и узнавать, когда цена пересекает заданный порог. На сайте можно попробовать учебный портфель.</p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="#demo">Открыть демо портфеля</a>
-        <a class="btn btn-ghost" href="https://github.com/ssrjkk/b2w-crypto-tg-bot" target="_blank" rel="noopener">Репозиторий ↗</a>
-      </div>
-      <p class="hero-stack">Python · aiogram · PostgreSQL</p>
-    </div>
-
-    <figure class="hero-collage">
-      <img src="assets/exchange-clippings.webp" srcset="assets/exchange-clippings-small.webp 600w, assets/exchange-clippings.webp 1080w" sizes="(max-width: 1080px) min(100vw, 680px), 540px" width="1080" height="720" fetchpriority="high" alt="">
-      <figcaption class="hero-collage-note">Иллюстрация · график не отражает реальные котировки</figcaption>
-    </figure>
-  </div>
-</section>
-
-<!-- ================= METRICS ================= -->
-<section class="metrics-band" aria-label="Ключевые показатели">
-  <div class="wrap" style="padding:0">
-    <div class="metrics">
-      <div class="metric" data-reveal>
-        <p class="metric-v">24/7</p>
-        <p class="metric-l">бот следит за ценами без выходных — уведомление придёт, когда вы офлайн</p>
-      </div>
-      <div class="metric" data-reveal>
-        <p class="metric-v">6</p>
-        <p class="metric-l">инструментов: от рыночных данных до контроля риска и Mini App</p>
-      </div>
-      <div class="metric" data-reveal>
-        <p class="metric-v">0</p>
-        <p class="metric-l">реальных сделок — учебная модель по дизайну: рисков для средств нет</p>
-      </div>
-      <div class="metric" data-reveal>
-        <p class="metric-v">2</p>
-        <p class="metric-l">интерфейса в одном Telegram: чат-бот и Mini App</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= FEATURES ================= -->
-<section class="sec" id="features">
-  <div class="wrap">
-    <div class="sec-head" data-reveal>
-      <span class="sec-kicker">возможности</span>
-      <h2 class="sec-title">Всё, что нужно, чтобы держать рынок в поле зрения</h2>
-      <p class="sec-sub">Шесть инструментов платформы — от ценовых данных до учебной модели, в которой ошибиться можно только опытом.</p>
-    </div>
-    <div class="feat-grid">
-      <article class="feat" data-reveal>
-        <span class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"/></svg></span>
-        <h3>Рыночные данные в реальном времени</h3>
-        <p>Цены, изменения за 24 часа и динамика — прямо в чате или Mini App, без сторонних вкладок.</p>
-      </article>
-      <article class="feat" data-reveal>
-        <span class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/><path d="M12 3a9 9 0 0 1 9 9h-9V3Z"/><path d="M21 12a9 9 0 0 1-9 9v-9h9Z"/></svg></span>
-        <h3>Портфель с распределением активов</h3>
-        <p>Соберите портфель и следите за структурой: доли активов, стоимость, изменения за день.</p>
-      </article>
-      <article class="feat" data-reveal>
-        <img class="alert-cutout" src="assets/alert-cutout.webp" width="152" height="101" alt="" loading="lazy">
-        <h3>Ценовые уведомления и алерты</h3>
-        <p>Задайте порог — бот напишет сразу, как только цена его пересечёт: вверх или вниз.</p>
-      </article>
-      <article class="feat" data-reveal>
-        <span class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20 6v6c0 4.6-3.4 8.2-8 9.5C7.4 20.2 4 16.6 4 12V6l8-3.5Z"/><path d="M8.5 12h7M12 8.5v7"/></svg></span>
-        <h3>Контроль риска</h3>
-        <p>Лимиты и предупреждения о перекосах в портфеле — дисбаланс подсвечивается заранее.</p>
-      </article>
-      <article class="feat" data-reveal>
-        <span class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 5.5h3M12 18.5h.01"/></svg></span>
-        <h3>Mini App интерфейс</h3>
-        <p>Графики, портфель и настройки в полноценном интерфейсе внутри Telegram. Ничего устанавливать не нужно.</p>
-      </article>
-      <article class="feat" data-reveal>
-        <span class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 4.8 7.3 4.5 4 4.8V19c3.3-.3 6 0 8 1.7 2-1.7 4.7-2 8-1.7V4.8c-3.3-.3-6 0-8 1.7Z"/><path d="M12 6.5V20.7"/></svg></span>
-        <h3>Учебная модель без реальных сделок</h3>
-        <p>Данные рыночные, сделки — нет. Безопасная среда, чтобы учиться стратегиям и не терять деньги.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<!-- ================= HOW IT WORKS ================= -->
-<section class="how sec" id="how">
-  <div class="wrap">
-    <div class="how-intro">
-      <div class="sec-head" data-reveal>
-        <span class="sec-kicker">как это работает</span>
-        <h2 class="sec-title">Четыре шага до первого алерта</h2>
-      </div>
-      <figure class="signal-collage">
-        <img src="assets/signal-collage.webp" width="650" height="433" alt="" loading="lazy">
-      </figure>
-    </div>
-    <div class="how-grid">
-      <div class="how-step" data-reveal>
-        <span class="how-num">01</span>
-        <h3>Добавьте бота в Telegram</h3>
-        <p>Запуск за минуту: никакой установки, всё внутри мессенджера, который уже открыт.</p>
-      </div>
-      <div class="how-step" data-reveal>
-        <span class="how-num">02</span>
-        <h3>Соберите портфель</h3>
-        <p>Выберите активы и доли. Портфель можно пересобрать в любой момент.</p>
-      </div>
-      <div class="how-step" data-reveal>
-        <span class="how-num">03</span>
-        <h3>Задайте пороги алертов</h3>
-        <p>Бот следит за ценами и пишет сразу, как только порог пересечён — вверх или вниз.</p>
-      </div>
-      <div class="how-step" data-reveal>
-        <div class="how-step-top">
-          <span class="how-num">04</span>
-          <img class="how-arrow" src="assets/trend-cutout.webp" width="188" height="118" alt="" loading="lazy">
-        </div>
-        <h3>Смотрите аналитику в Mini App</h3>
-        <p>Графики, распределение и история — интерфейс всегда под рукой.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= DEMO ================= -->
-<section class="sec" id="demo">
-  <div class="wrap">
-    <div class="sec-head" data-reveal>
-      <span class="sec-kicker">демо портфеля</span>
-      <div class="demo-head">
-        <h2 class="sec-title">Учебный портфель</h2>
-        <img src="assets/coin-cutout.webp" width="160" height="118" alt="" loading="lazy">
-      </div>
-      <p class="sec-sub">Смените профиль и посмотрите, как перераспределяются активы между BTC и ETH.</p>
-    </div>
-    <div class="demo-grid">
-      <div class="demo-left" data-reveal>
-        <div class="presets" role="group" aria-label="Профили распределения">
-          <button class="preset" type="button" data-preset="careful" aria-pressed="false">
-            <span class="p-radio" aria-hidden="true"></span>
-            <span class="p-name">Осторожный</span>
-            <span class="p-split">BTC 70 / ETH 30</span>
-          </button>
-          <button class="preset" type="button" data-preset="balanced" aria-pressed="true">
-            <span class="p-radio" aria-hidden="true"></span>
-            <span class="p-name">Сбалансированный</span>
-            <span class="p-split">BTC 55 / ETH 45</span>
-          </button>
-          <button class="preset" type="button" data-preset="dynamic" aria-pressed="false">
-            <span class="p-radio" aria-hidden="true"></span>
-            <span class="p-name">Динамичный</span>
-            <span class="p-split">BTC 35 / ETH 65</span>
-          </button>
-        </div>
-        <div class="demo-caption">
-          <p class="demo-note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11.5V16"/></svg>
-            <span><b>Учебное распределение.</b> Это не портфель пользователя и не инвестиционная рекомендация. Не отправляет данные.</span>
-          </p>
-          <img class="demo-candles" src="assets/candle-cutout.webp" width="300" height="200" alt="" loading="lazy">
-        </div>
-      </div>
-      <div class="donut-card" data-reveal role="img" aria-label="Интерактивная заглушка: кольцевая диаграмма распределения BTC и ETH, значения меняются при выборе профиля">
-        <div class="dc-head">
-          <span class="dc-title">РАСПРЕДЕЛЕНИЕ АКТИВОВ</span>
-          <span class="dc-badge">учебное · не рекомендация</span>
-        </div>
-        <div class="dc-body">
-          <div class="donut-wrap">
-            <svg viewBox="0 0 160 160" aria-hidden="true">
-              <circle cx="80" cy="80" r="56" fill="none" stroke="#10141A" stroke-width="16"/>
-              <circle id="arc-btc" cx="80" cy="80" r="56" fill="none" stroke="#F59E0B" stroke-width="16" stroke-dasharray="193.5 351.9" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
-              <circle id="arc-eth" cx="80" cy="80" r="56" fill="none" stroke="#34D399" stroke-width="16" stroke-dasharray="158.3 351.9" stroke-dashoffset="-193.5" transform="rotate(-90 80 80)"/>
-            </svg>
-            <div class="dc-center">
-              <span class="dc-val" id="dc-val">55%</span>
-              <span class="dc-asset" id="dc-asset">BTC</span>
-            </div>
-          </div>
-          <div class="dc-rows">
-            <div class="dc-row">
-              <span class="a btc">BTC</span>
-              <span class="dc-bar"><i class="i-btc" id="bar-btc" style="width:55%"></i></span>
-              <span class="pct" id="pct-btc">55%</span>
-            </div>
-            <div class="dc-row">
-              <span class="a eth">ETH</span>
-              <span class="dc-bar"><i class="i-eth" id="bar-eth" style="width:45%"></i></span>
-              <span class="pct" id="pct-eth">45%</span>
-            </div>
-            <div class="dc-note">профиль: <span id="dc-profile">сбалансированный</span> · данные никуда не отправляются</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= CTA ================= -->
-<section class="cta">
-  <div class="wrap">
-    <h2 data-reveal>Начните видеть рынок, а не догонять его</h2>
-    <p data-reveal>B2W Crypto — открытый проект: код, архитектура и учебная модель доступны в репозитории. Изучайте, адаптируйте, запускайте своего бота.</p>
-    <div class="cta-actions" data-reveal>
-      <a class="btn btn-primary" href="https://github.com/ssrjkk/b2w-crypto-tg-bot" target="_blank" rel="noopener">Репозиторий B2W Crypto ↗</a>
-      <a class="btn btn-ghost" href="#demo">Открыть демо</a>
-    </div>
-    <p class="cta-stack" data-reveal>Python · aiogram · PostgreSQL</p>
-  </div>
-</section>
-</main>
-
-<!-- ================= FOOTER ================= -->
-<footer class="footer">
-  <div class="wrap footer-in">
-    <span class="footer-brand">
-      <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <path d="M14 2.5 24.5 8.5v11L14 25.5 3.5 19.5v-11L14 2.5Z" stroke="#22C55E" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M8.5 14h3l2-3.5 2 7 2-3.5h2" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <article class="fieldnote" id="demo" aria-labelledby="signal-title">
+      <p class="kicker">Демо / учебные данные</p>
+      <h2 id="signal-title">Bitcoin / USD</h2>
+      <p class="price">67&nbsp;520</p>
+      <svg class="signal-chart" viewBox="0 0 320 118" role="img" aria-labelledby="graph-title graph-description">
+        <title id="graph-title">Учебное движение цены Bitcoin</title>
+        <desc id="graph-description">Цена выросла до 67 520 долларов. Порог 67 000 долларов пересечён.</desc>
+        <path d="M5 23H315M5 95H315" stroke="var(--line)" fill="none"/>
+        <path id="threshold-line" d="M5 52H315" stroke="#946a20" stroke-dasharray="5 4" fill="none"/>
+        <polyline id="demo-trace" points="6,102 34,91 62,96 90,84 118,89 146,79 174,69 202,58 230,63 258,49 286,40 314,34" stroke="#25281a" stroke-width="2.5" fill="none"/>
+        <circle id="crossing" cx="251" cy="52" r="4.5" fill="#dbb759" stroke="#60450e"/>
       </svg>
-      B2W Crypto
-    </span>
-    <span class="footer-proj">Проект SSRJKK</span>
-    <nav class="footer-links" aria-label="Ссылки футера">
-      <a href="https://github.com/ssrjkk/b2w-crypto-tg-bot" target="_blank" rel="noopener">Репозиторий ↗</a>
-      <a href="https://ssrjkk.github.io/" target="_blank" rel="noopener">Все проекты ↗</a>
-    </nav>
-  </div>
-</footer>
-
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
-<script>
-(function(){
-  "use strict";
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.documentElement.classList.add("js");
-
-  /* ---- ticker: pause offscreen / hidden tab ---- */
-  var ticker = document.querySelector(".ticker");
-  if (ticker) {
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function(entries){
-        entries.forEach(function(e){ ticker.classList.toggle("is-paused", !e.isIntersecting); });
-      }, { threshold: 0 }).observe(ticker);
-    }
-    document.addEventListener("visibilitychange", function(){
-      ticker.classList.toggle("is-hidden", document.hidden);
-    });
-  }
-
-  /* ---- demo presets (independent of GSAP, CSS transitions carry the motion) ---- */
-  var PRESETS = {
-    careful:  { btc: 70, eth: 30, name: "осторожный" },
-    balanced: { btc: 55, eth: 45, name: "сбалансированный" },
-    dynamic:  { btc: 35, eth: 65, name: "динамичный" }
-  };
-  var C = 2 * Math.PI * 56;
-  var arcBtc = document.getElementById("arc-btc");
-  var arcEth = document.getElementById("arc-eth");
-  var dcVal = document.getElementById("dc-val");
-  var dcAsset = document.getElementById("dc-asset");
-  var barBtc = document.getElementById("bar-btc");
-  var barEth = document.getElementById("bar-eth");
-  var pctBtc = document.getElementById("pct-btc");
-  var pctEth = document.getElementById("pct-eth");
-  var dcProfile = document.getElementById("dc-profile");
-  var presetBtns = Array.prototype.slice.call(document.querySelectorAll(".preset"));
-
-  function applyPreset(key){
-    var p = PRESETS[key];
-    if (!p || !arcBtc || !arcEth) return;
-    var bLen = p.btc / 100 * C;
-    arcBtc.style.strokeDasharray = bLen + " " + C;
-    arcBtc.style.strokeDashoffset = "0";
-    arcEth.style.strokeDasharray = (p.eth / 100 * C) + " " + C;
-    arcEth.style.strokeDashoffset = String(-bLen);
-    dcVal.textContent = p.btc + "%";
-    dcAsset.textContent = "BTC";
-    barBtc.style.width = p.btc + "%";
-    barEth.style.width = p.eth + "%";
-    pctBtc.textContent = p.btc + "%";
-    pctEth.textContent = p.eth + "%";
-    dcProfile.textContent = p.name;
-    presetBtns.forEach(function(btn){
-      btn.setAttribute("aria-pressed", btn.dataset.preset === key ? "true" : "false");
-    });
-  }
-  presetBtns.forEach(function(btn){
-    btn.addEventListener("click", function(){ applyPreset(btn.dataset.preset); });
-  });
-
-  /* ---- GSAP motion layer ---- */
-  if (reduced || !window.gsap || !window.ScrollTrigger) return;
-  gsap.registerPlugin(ScrollTrigger);
-
-  /* hero cascade */
-  gsap.timeline({ defaults: { ease: "power3.out" } })
-    .from(".hero-chip", { y: 16, opacity: 0, duration: 0.5 })
-    .from(".hero h1", { y: 34, opacity: 0, duration: 0.8 }, "-=0.15")
-    .from(".hero-sub", { y: 22, opacity: 0, duration: 0.6 }, "-=0.3")
-    .from(".hero-cta", { y: 18, opacity: 0, duration: 0.5 }, "-=0.3")
-    .from(".hero-stack", { opacity: 0, duration: 0.35 }, "-=0.25")
-    .from(".hero-collage", { y: 16, opacity: 0, duration: 0.5 }, "-=0.4");
-
-  /* generic soft reveals */
-  gsap.utils.toArray("[data-reveal]").forEach(function(el){
-    gsap.from(el, {
-      y: 28, opacity: 0, duration: 0.75, ease: "power3.out",
-      scrollTrigger: { trigger: el, start: "top 86%", once: true }
-    });
-  });
-
-  /* sparkline draw-in */
-  gsap.utils.toArray(".spark").forEach(function(path){
-    var len = path.getTotalLength();
-    gsap.fromTo(path,
-      { strokeDasharray: len, strokeDashoffset: len },
-      { strokeDashoffset: 0, duration: 1.3, ease: "power2.out",
-        scrollTrigger: { trigger: path.closest(".hero") || path, start: "top 75%", once: true } });
-  });
-})();
-</script>
-</body>
-</html>
+      <div class="demo-controls">
+        <label for="threshold">Порог, USD <output id="threshold-value" for="threshold">67&nbsp;000</output></label>
+        <input id="threshold" disabled type="range" min="64000" max="69000" value="67000" step="10" aria-describedby="demo-help">
+      </div>
+      <p class="result" id="signal-result" role="status">Порог пересечён</p>
+      <p class="note" id="demo-help">Без JavaScript показан исходный пример.</p>
+    </article>
+  </section>
+  <section class="steps" id="how" aria-labelledby="steps-title">
+    <div class="section-head"><p class="kicker">01 / Как работает</p><h2 id="steps-title">От порога до сообщения</h2></div>
+    <ol><li><strong>Выбери уровень</strong><p>Укажи актив и условие: выше или ниже цены.</p></li><li><strong>Получи сигнал</strong><p>В сообщении видны цена, источник и время.</p></li><li><strong>Открой историю</strong><p>Посмотри, что сработало и был ли доставлен сигнал.</p></li></ol>
+  </section>
+  <section id="features" class="portfolio" aria-labelledby="portfolio-title">
+    <div class="section-head"><p class="kicker">02 / Учебный портфель</p><h2 id="portfolio-title">Свои цифры отдельно от шума</h2><p class="note">Пример распределения, не рекомендации и не баланс кошелька.</p></div>
+    <div class="portfolio-card">
+      <fieldset><legend>Профиль распределения</legend><label><input type="radio" disabled name="mix" value="70"> Больше BTC</label><label><input type="radio" disabled name="mix" value="55" checked> 55 / 45</label><label><input type="radio" disabled name="mix" value="35"> Больше ETH</label></fieldset>
+      <div class="mix-bar" aria-hidden="true"><i id="mix-btc"></i><i></i></div>
+      <p class="mix-label" id="mix-result" role="status">BTC 55% · ETH 45%</p>
+      <p class="note">На демонстрационной странице данные не сохраняются. Личный портфель и алерты проверяются в закрытом пилоте.</p>
+    </div>
+  </section>
+</main>
+<footer class="footer"><div class="frame"><span>Проект <a href="https://ssrjkk.github.io/">SSRJKK</a></span><div><a href="https://t.me/b2wshitpost">Канал B2W ↗</a><a href="https://github.com/ssrjkk/b2w-crypto-tg-bot">Исходники ↗</a></div></div></footer>
+</body></html>

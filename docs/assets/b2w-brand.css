@@ -1,0 +1,17 @@
+/* Shared editorial palette for Pages and the closed Mini App. */
+:root {
+  color-scheme: light;
+  --ink: #171815;
+  --dark: #080808;
+  --canvas: #e8e3d6;
+  --paper: #f7f4ea;
+  --sheet: #fffdf5;
+  --line: #c9c4b5;
+  --muted: #55574c;
+  --lime: #c7fc09;
+  --amber: #715110;
+  --amber-bg: #f9efce;
+  --focus: #476300;
+}
+.b2w-mark { display:block; width:104px; height:44px; object-fit:cover; object-position:center; background:#000; }
+:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }

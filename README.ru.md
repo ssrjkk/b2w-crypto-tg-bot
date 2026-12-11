@@ -10,6 +10,11 @@ B2W Crypto — личный инструмент наблюдения за ры�
 
 Старые модули торговли, кошельков, оплат и airdrop хранятся в репозитории, но не включены в пилот.
 
+[Скриншоты сайта и Mini App](README.md#screenshots) · [Исходники](https://github.com/ssrjkk/b2w-crypto-tg-bot)
+
+Для запуска Mini App и воркера см. [инструкцию пилота](docs/pilot-deployment.md).
+GitHub Pages публикует только демо на учебных данных.
+
 ## Стек
 
 Python, FastAPI, SQLAlchemy, Redis, Celery, aiogram, JavaScript и Web3 SDK.
@@ -45,3 +50,5 @@ mypy app/
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+
+**Сделано [ssrjkk](https://github.com/ssrjkk).**

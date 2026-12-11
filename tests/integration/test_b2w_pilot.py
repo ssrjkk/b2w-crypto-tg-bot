@@ -386,3 +386,26 @@ def test_csv_import_preview_confirmation_and_atomic_validation(tmp_path):
         history = client.get("/api/pilot/portfolio/history", headers=auth).json()["items"]
         assert [r["action"] for r in history] == ["updated", "added", "added"]
         assert client.get("/api/pilot/portfolio", headers=other).json()["items"] == []
+
+
+def test_public_mini_app_brand_assets_do_not_unlock_private_data(tmp_path):
+    cfg = Config(False, str(tmp_path / "disabled.db"), TOKEN, SECRET, IDS)
+    with TestClient(create_app(cfg)) as client:
+        html = client.get("/mini-app/")
+        assert html.status_code == 200
+        assert "/mini-app/assets/b2w-brand.css" in html.text
+        assert "/mini-app/assets/b2w-mark.webp" in html.text
+        for asset, media in [
+            ("b2w-brand.css", "text/css"),
+            ("b2w-fonts.css", "text/css"),
+            ("literata-regular.woff2", "font/woff2"),
+            ("golos-text.woff2", "font/woff2"),
+            ("b2w-mark.webp", "image/webp"),
+        ]:
+            res = client.get(f"/mini-app/assets/{asset}")
+            assert res.status_code == 200
+            assert res.headers["content-type"].startswith(media)
+            assert res.headers["X-Content-Type-Options"] == "nosniff"
+            assert res.content
+        assert client.get("/mini-app/assets/not-a-brand-asset.json").status_code == 404
+        assert client.get("/api/pilot/portfolio").status_code == 503

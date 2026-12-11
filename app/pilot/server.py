@@ -32,6 +32,20 @@ _SESSION_TTL = 1800
 _INIT_MAX_AGE = 300
 _MAX_USERS = 50
 _MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
+_ASSET_ROOT = Path(__file__).resolve().parents[2] / "docs" / "assets"
+_ASSETS = {
+    "b2w-brand.css": _ASSET_ROOT / "b2w-brand.css",
+    "b2w-mark.webp": _ASSET_ROOT / "b2w-mark.webp",
+    **{
+        asset: _ASSET_ROOT / "type" / asset
+        for asset in (
+            "b2w-fonts.css",
+            "golos-text.woff2",
+            "literata-regular.woff2",
+            "literata-italic.woff2",
+        )
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -181,6 +195,14 @@ def ready(request: Request):
 @routes.get("/mini-app/")
 def mini_app():
     return FileResponse(_MINI_APP, headers={"Cache-Control": "no-cache"})
+
+
+@routes.get("/mini-app/assets/{asset}", include_in_schema=False)
+def mini_app_asset(asset: str):
+    path = _ASSETS.get(asset)
+    if path is None or not path.is_file():
+        raise HTTPException(404, "Asset unavailable")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @routes.post("/api/pilot/session")

@@ -12,13 +12,12 @@ The legacy trading, wallet, payments and airdrop prototypes in this repository a
 
 ## Screenshots
 
-Captured from the published site in a real browser (Chrome, 1440×900 and 390×844).
+The Pages demo and the private Mini App share the same typography and B2W mark.
+The Mini App screenshot was captured from a local test session, not a live bot.
 
-| Home | Sections |
-| --- | --- |
-| <img src="docs/screenshots/home.jpg" width="420" alt="B2W Crypto — landing page"> | <img src="docs/screenshots/content.jpg" width="420" alt="B2W Crypto — site sections"> |
-
-<p align="center"><img src="docs/screenshots/mobile.jpg" width="320" alt="B2W Crypto — mobile view"></p>
+| Pages (desktop) | Pages (mobile) | Mini App (local pilot) |
+| --- | --- | --- |
+| <img src="docs/screenshots/site-desktop.png" width="440" alt="B2W market bulletin on desktop"> | <img src="docs/screenshots/site-mobile.png" width="155" alt="B2W market bulletin on mobile"> | <img src="docs/screenshots/mini-app-mobile.png" width="155" alt="B2W Mini App market screen on mobile"> |
 
 ## Private pilot features
 
@@ -49,6 +48,11 @@ app/
 ├── tasks/             # Celery background tasks
 └── celery_config/     # Celery configuration
 ```
+
+## Running the pilot
+
+Follow the [pilot runbook](docs/pilot-deployment.md) for the API, worker and
+Telegram configuration. GitHub Pages serves the demo only.
 
 ## Quick Start (legacy, local only)
 
