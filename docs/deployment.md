@@ -1,10 +1,14 @@
-# Deployment Guide
+# Historical deployment: local development
 
 ## Legacy service: private development only
 
 `app.api.main:app` is the historical API. Do not expose it to the public
 internet, use it with real funds, or use it to host the restricted pilot.
-The legacy HTML in `app/bot/mini_app/` is not served by the historical API.
+For the supported pilot entry point, use the [pilot runbook](pilot-deployment.md).
+
+The obsolete Kubernetes sample and shell script were removed from the working
+tree. They are retained in the [pre-cleanup Git snapshot](https://github.com/ssrjkk/b2w-crypto-tg-bot/tree/f251c19f992e5516a79f85accc13cef07d63239e/k8s)
+for reference only. They target the historical API and should not be applied.
 
 For local SQLite:
 

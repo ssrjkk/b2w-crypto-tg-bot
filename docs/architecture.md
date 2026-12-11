@@ -1,83 +1,24 @@
-# Architecture Documentation
+# B2W Crypto: architecture map
 
-## Overview
+| Surface | Entry point | Operational status |
+| --- | --- | --- |
+| Public demo | [Pages](index.html), `docs/assets/` | Static demonstration; no account or investment activity. |
+| Closed Telegram pilot | `app.pilot.server:app`, `app.pilot.worker` | Isolated watchlist, price alerts and manual portfolio. Requires a dedicated Telegram bot and explicit configuration before going live. |
+| Historical experiments | `app.api.main:app` and legacy bot/tasks | Local development only. Trading, wallets, payments, airdrops, Celery and the legacy WebSocket are not deployed with the pilot. |
 
-The Telegram Crypto Platform follows clean architecture principles with clear separation of concerns.
+## Closed pilot
+- The server serves the Mini App and its same-origin JSON API. It checks signed
+  Telegram launch data, checks the allowlist, and uses short server-side
+  sessions scoped to the participant.
+- SQLite WAL holds the watchlist, price observations, delivery history, and
+  the manual portfolio journal. Portfolio import requires preview and explicit
+  confirmation in the Mini App; CSVs contain only the participant's records.
+- The separate worker accepts fresh quotes and records a price crossing and
+  queue entry in one transaction. Delivery is opt-in. Restore invalidates
+  sessions and does not send pending notifications from the snapshot.
+- See the [pilot runbook](pilot-deployment.md) and [release checklist](release-checklist.md).
 
-## Layer Architecture
-
-### 1. Bot Layer (`app/bot/`)
-- Telegram bot handlers
-- Command handlers
-- Callback handlers
-- Keyboard definitions
-
-### 2. API Layer (`app/api/`)
-- FastAPI routes
-- Request/Response DTOs
-- Database dependencies
-
-### 3. Core Layer (`app/core/`)
-- Custom exceptions
-- Enums
-- Security utilities
-
-### 4. Services Layer (`app/services/`)
-- Subscription service
-- Payment service
-- Risk service
-- Action queue service
-- Alerting service
-
-### 5. Adapters Layer (`app/adapters/`)
-- Base adapter interface
-- DEX-specific implementations
-- Easy to add new DEXs
-
-### 6. Trading Layer (`app/trading/`)
-- Trading orchestrator
-- Quote management
-- Execution flow
-
-### 7. Airdrop Layer (`app/airdrop/`)
-- Airdrop engine
-- Rules engine
-- Progress tracking
-
-### 8. Dashboard Layer (`app/dashboard/`)
-- Event logging
-- Activity tracking
-- Audit trail
-
-## Design Patterns
-
-### Adapter Pattern
-Used for DEX integrations to abstract different trading protocols behind a common interface.
-
-### Queue-Based Execution
-All actions go through an action queue for reliability and auditability.
-
-### Risk-First
-Every trading action is validated against risk rules before execution.
-
-### Event Sourcing
-All actions logged to dashboard for audit trail.
-
-## Database Schema
-
-- `users` - User accounts
-- `subscriptions` - Subscription records
-- `payments` - Payment invoices
-- `trades` - Trade history
-- `action_queue` - Queued actions
-- `airdrop_campaigns` - Campaign definitions
-- `airdrop_progress` - User progress
-- `dashboard_events` - Activity log
-
-## Security Considerations
-
-- All actions user-initiated
-- Subscription required for trading
-- Risk limits enforced
-- Full audit trail
-- No automated trading
+## Historical experiments
+The old architecture used FastAPI routers, SQLAlchemy, optional PostgreSQL,
+Redis and Celery. It is not the application's launch path. See the
+[local-only instructions](deployment.md) and [legacy API reference](api_reference.md).

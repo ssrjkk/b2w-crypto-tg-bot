@@ -1,4 +1,6 @@
-# Assumptions & Limitations
+# Historical experiments: assumptions and limitations
+
+> Historical notes. They do not describe the [closed B2W pilot](pilot-deployment.md).
 
 ## Product Assumptions
 

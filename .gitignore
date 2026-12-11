@@ -16,3 +16,23 @@ dist/
 build/
 *.db
 *.sqlite3
+
+# Local runtime data, private snapshots and test output
+/data/
+/logs/
+/ssl/
+/artifacts/
+/htmlcov/
+coverage.xml
+.coverage
+.coverage.*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.db-journal

@@ -1,5 +1,7 @@
 # API Reference
 
+> Historical API for local development. These endpoints are not part of the [closed pilot](pilot-deployment.md).
+
 > Полный список из 18 эндпоинтов — в README; здесь — основные с примерами запросов.
 
 ## Subscription Endpoints
