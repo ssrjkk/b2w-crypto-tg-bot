@@ -121,6 +121,10 @@ without holdings at its date. On the same date entries are ordered by ID.
 Identical retries with the same request ID are safe. Maximum 2,000 records
 per account; the screen shows the latest 100 in the selected period and CSV
 includes that full period. This is not a brokerage statement or tax report.
+The PNG summary is generated in the browser after preview. It contains
+the period and counts; the result in USD is hidden unless the user enables
+it for that preview. No ID, balance, or trade sizes are exported in the card.
+Downloading it never sends a Telegram message.
 
 ## Operator diagnostics
 

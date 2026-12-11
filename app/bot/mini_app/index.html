@@ -83,6 +83,13 @@
         <p id="operation-summary" role="status" class="note"></p>
         <ul id="operation-items" class="list" aria-label="Записанные операции"></ul>
         <button id="operation-export" class="btn" type="button">Скачать операции CSV</button>
+        <details id="operation-share" hidden>
+          <summary>Карточка для пересылки</summary>
+          <label><input id="share-result" type="checkbox"> Показать результат продаж в USD</label>
+          <p id="share-hint" class="note">Сначала проверь карточку. B2W ничего не отправляет.</p>
+          <canvas id="share-preview" width="960" height="540" style="display:block;width:100%;max-width:38rem;height:auto" role="img" aria-label="Превью карточки B2W" aria-describedby="share-hint"></canvas>
+          <button id="share-download" class="btn" type="button">Скачать карточку PNG</button>
+        </details>
       </details>
       <details id="portfolio-activity" class="card editor">
         <summary>Активность за период</summary>
@@ -118,7 +125,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const dt=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
-  let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, operationsSerial=0, operationAttempt=null, importContent=null;
+  let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, operationsSerial=0, operationAttempt=null, shareReport=null, importContent=null;
   const active=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
@@ -145,7 +152,7 @@ window.addEventListener('DOMContentLoaded', () => {
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
     for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
     $('total-value').textContent='—';$('portfolio-note').textContent='';
-    operationAttempt=null;$('operation-form').reset();$('operations-panel').open=false;
+    operationAttempt=null;resetShare();$('operation-form').reset();$('operations-panel').open=false;
     $('operation-summary').textContent='';$('operation-days').value='30';
     $('activity-total').textContent='';$('portfolio-activity').open=false;$('activity-days').value='7';
     $('position-history').open=false;resetImport();resetAlertForm();$('position-form').reset();notice();controls(false);
@@ -414,12 +421,13 @@ window.addEventListener('DOMContentLoaded', () => {
     const box=$('operation-items'),summary=$('operation-summary');
     if(!token)return;
     const latest=()=>serial===operationsSerial&&token===accessToken&&$('operations-panel').open;
-    box.replaceChildren();summary.textContent='Загрузка журнала…';
+    resetShare();box.replaceChildren();summary.textContent='Загрузка журнала…';
     try{
       const data=await request('/operations?days='+days);
       if(!latest())return;
       const rows=items(data);
       if(!rows.length){summary.textContent='За этот период записей нет.';return;}
+      shareReport=data;$('operation-share').hidden=false;drawShare();
       const outcome=data.realized_usd==null?'Пока нет продаж.':'Результат продаж: '+data.realized_usd+' USD.';
       summary.textContent=data.start+' — '+data.end+' UTC · Покупок: '+data.buy_count+' · Продаж: '+data.sale_count+'. '+outcome
         +(data.records>rows.length?' На экране последние 100 записей, полный период в CSV.':'');
@@ -536,6 +544,44 @@ window.addEventListener('DOMContentLoaded', () => {
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     },'CSV подготовлен.','Готовим CSV…');
   }
+  function resetShare(){
+    shareReport=null;
+    $('operation-share').hidden=true;
+    $('operation-share').open=false;
+    $('share-result').checked=false;
+    const canvas=$('share-preview'),ctx=canvas.getContext('2d');
+    if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
+  function drawShare(){
+    if(!shareReport)return;
+    const report=shareReport,canvas=$('share-preview'),ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    const amount=$('share-result').checked&&report.realized_usd!=null
+      ? 'Результат: '+report.realized_usd+' USD' : null;
+    ctx.fillStyle='#f5f1e6';ctx.fillRect(0,0,960,540);
+    ctx.fillStyle='#10110d';ctx.fillRect(0,0,960,85);
+    ctx.fillStyle='#caff00';ctx.font='bold 30px sans-serif';ctx.fillText('B2W / ПОЛЕВАЯ СВОДКА',52,54);
+    ctx.fillStyle='#10110d';ctx.font='bold 49px Georgia';ctx.fillText('Журнал операций',52,178);
+    ctx.font='26px sans-serif';ctx.fillText(report.start+' — '+report.end+' UTC',54,225);
+    ctx.fillStyle='#77705b';ctx.fillRect(52,259,856,2);
+    ctx.fillStyle='#10110d';ctx.font='bold 36px sans-serif';
+    ctx.fillText('Покупок: '+report.buy_count+'   /   Продаж: '+report.sale_count,52,325,856);
+    ctx.font='29px sans-serif';ctx.fillText(amount||'Финансовый результат скрыт',52,388,856);
+    ctx.font='21px sans-serif';ctx.fillText('Ручной учёт B2W · не выписка и не инвестиционная рекомендация',52,487,856);
+    $('share-hint').textContent='Покупок: '+report.buy_count+' · Продаж: '+report.sale_count+'. '
+      +(amount||'Суммы скрыты')+'. Ничего не отправляется автоматически.';
+  }
+  $('share-result').addEventListener('change',drawShare);
+  $('share-download').addEventListener('click',()=>{
+    if(!shareReport||!accessToken||!$('operation-share').open)return;
+    const snapshot=shareReport,token=accessToken;
+    $('share-preview').toBlob(blob=>{
+      if(!blob||snapshot!==shareReport||token!==accessToken)return;
+      const url=URL.createObjectURL(blob),link=e('a');
+      link.href=url;link.download='b2w-operations-'+snapshot.end+'.png';document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    },'image/png');
+  });
   const operationForm=$('operation-form');
   function setOperationDate(){
     const utc=new Date().toISOString().slice(0,10);

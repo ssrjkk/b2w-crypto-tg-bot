@@ -187,6 +187,17 @@ try:
                 page.get_by_role("button", name="Скачать операции CSV").click()
             assert ledger.value.suggested_filename == "b2w-operations-30d.csv"
             assert "19.00" in ledger.value.path().read_text()
+            page.get_by_text("Карточка для пересылки", exact=True).click()
+            toggle = page.get_by_label("Показать результат продаж в USD")
+            expect(toggle).not_to_be_checked()
+            expect(page.locator("#share-hint")).to_contain_text("Суммы скрыты")
+            toggle.check()
+            expect(page.locator("#share-hint")).to_contain_text("19.00 USD")
+            toggle.uncheck()
+            with page.expect_download() as card:
+                page.get_by_role("button", name="Скачать карточку PNG").click()
+            assert card.value.suggested_filename.endswith(".png")
+            assert card.value.path().read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))
             sale = page.locator("#operation-items li").filter(has_text="Продажа · BTC")
             sale.get_by_role("button", name="Отменить запись").click()
             sale.get_by_role("button", name="Подтвердить отмену").click()
