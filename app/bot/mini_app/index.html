@@ -590,9 +590,10 @@ window.addEventListener('DOMContentLoaded', () => {
   $('share-result').addEventListener('change',drawShare);
   $('share-download').addEventListener('click',()=>{
     if(!shareReport||!accessToken||!$('operation-share').open)return;
-    const snapshot=shareReport,token=accessToken;
+    const snapshot=shareReport,token=accessToken,showAmount=$('share-result').checked;
     $('share-preview').toBlob(blob=>{
-      if(!blob||snapshot!==shareReport||token!==accessToken)return;
+      if(!blob||snapshot!==shareReport||token!==accessToken
+        ||!$('operation-share').open||showAmount!==$('share-result').checked)return;
       const url=URL.createObjectURL(blob),link=e('a');
       link.href=url;link.download='b2w-operations-'+snapshot.end+'.png';document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),1000);

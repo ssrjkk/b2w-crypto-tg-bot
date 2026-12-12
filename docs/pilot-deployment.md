@@ -74,6 +74,21 @@ TZ=UTC python -m pytest tests/ --allow-hosts=127.0.0.1,::1 --allow-unix-socket
 TZ=America/New_York python -m pytest tests/ --allow-hosts=127.0.0.1,::1 --allow-unix-socket
 ```
 
+To repeat only the offline restart and recovery drill:
+
+```bash
+PYTHON_DOTENV_DISABLED=1 TZ=UTC python -m pytest -v \
+  tests/integration/test_pilot_recovery.py --allow-hosts=127.0.0.1,::1 --allow-unix-socket
+```
+
+This starts the pilot API on an ephemeral loopback port and executes each
+worker cycle in a fresh process, with a synthetic clock and in-process HTTP
+fixtures for prices and Telegram. It runs the actual backup/restore CLI
+against temporary SQLite files. The test checks service health, account
+isolation, stale prices, one simulated send, no resend on restart or restore,
+and that a new alert can still be delivered. The simulated lost receipt
+checks delivery ambiguity policy, not Telegram's actual receipt behavior.
+
 Optional end-to-end browser test with the local ASGI process:
 
 ```bash

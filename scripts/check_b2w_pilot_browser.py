@@ -1,5 +1,7 @@
 """Optional Chromium acceptance with the real local API and no external services."""
 
+import base64
+import csv
 import hashlib
 import hmac
 import json
@@ -200,8 +202,19 @@ try:
             assert downloaded.value.suggested_filename == "b2w-portfolio.csv"
             assert downloaded.value.path().read_text().splitlines()[1] == "BTC,2,90,202,22"
             page.get_by_text("Журнал операций", exact=True).click()
-            page.get_by_label("Объём записи").fill("2")
+            expect(page.locator("#operation-summary")).to_contain_text("За этот период записей нет.")
+            today = page.get_by_label("Дата операции (UTC)").input_value()
+            assert today == page.evaluate("new Date().toISOString().slice(0,10)")
+            date_input = page.get_by_label("Дата операции (UTC)")
+            date_input.fill("2099-12-31")
+            assert date_input.evaluate("(input) => input.validity.rangeOverflow")
+            date_input.fill(today)
+            page.get_by_label("Объём записи").fill("-2")
             page.get_by_label("Цена единицы, USD").fill("100")
+            page.get_by_role("button", name="Записать операцию").click()
+            expect(page.locator("#notice")).to_have_text("Введите число больше нуля.")
+            expect(page.get_by_text("Покупка · BTC", exact=True)).to_have_count(0)
+            page.get_by_label("Объём записи").fill("2")
             page.get_by_role("button", name="Записать операцию").click()
             expect(page.get_by_text("Покупка · BTC", exact=True)).to_be_visible()
             page.get_by_label("Тип операции").select_option("sell")
@@ -213,18 +226,63 @@ try:
             with page.expect_download() as ledger:
                 page.get_by_role("button", name="Скачать операции CSV").click()
             assert ledger.value.suggested_filename == "b2w-operations-30d.csv"
-            assert "19.00" in ledger.value.path().read_text()
+            with ledger.value.path().open(newline="", encoding="utf-8") as ledger_file:
+                rows = list(csv.DictReader(ledger_file))
+            assert len(rows) == 2
+            sale_row = next(row for row in rows if row["side"] == "sell")
+            assert (sale_row["day"], sale_row["fee"], sale_row["realized_usd"]) == (today, "1", "19.00")
+            export_route = "**/api/pilot/operations.csv?days=30"
+            page.route(export_route, lambda route: route.abort())
+            page.get_by_role("button", name="Скачать операции CSV").click()
+            expect(page.locator("#notice")).to_contain_text("Нет связи с сервисом.")
+            expect(page.locator("#operation-summary")).to_contain_text("19.00 USD")
+            page.unroute(export_route)
+            with page.expect_download() as retried:
+                page.get_by_role("button", name="Скачать операции CSV").click()
+            assert retried.value.path().read_bytes() == ledger.value.path().read_bytes()
             page.get_by_text("Карточка для пересылки", exact=True).click()
             toggle = page.get_by_label("Показать результат продаж в USD")
             expect(toggle).not_to_be_checked()
             expect(page.locator("#share-hint")).to_contain_text("Суммы скрыты")
             toggle.check()
             expect(page.locator("#share-hint")).to_contain_text("19.00 USD")
+            canvas = page.locator("#share-preview")
+            with_amount = canvas.evaluate("(c) => c.toDataURL()")
+            # Hold the encoder callback to model toggling privacy during a download.
+            canvas.evaluate("""c => {
+              c.toBlob = cb => {
+                window.releasePng = cb;
+                HTMLCanvasElement.prototype.toBlob.call(c, b => { window.pendingPng = b; });
+              };
+            }""")
+            page.evaluate("""() => {
+              const click = HTMLAnchorElement.prototype.click;
+              window.pngClicks = 0;
+              HTMLAnchorElement.prototype.click = function() {
+                if (this.download.endsWith('.png')) window.pngClicks++;
+                return click.call(this);
+              };
+            }""")
+            page.get_by_role("button", name="Скачать карточку PNG").click()
+            page.wait_for_function("window.pendingPng instanceof Blob")
             toggle.uncheck()
+            without_amount = canvas.evaluate("(c) => c.toDataURL()")
+            assert with_amount != without_amount
+            page.evaluate("window.releasePng(window.pendingPng)")
+            assert page.evaluate("window.pngClicks") == 0
+            canvas.evaluate("c => { delete c.toBlob; }")
             with page.expect_download() as card:
                 page.get_by_role("button", name="Скачать карточку PNG").click()
             assert card.value.suggested_filename.endswith(".png")
-            assert card.value.path().read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))
+            png = card.value.path().read_bytes()
+            assert png.startswith(bytes.fromhex("89504e470d0a1a0a"))
+            assert base64.b64encode(png).decode() == without_amount.split(",", 1)[1]
+            if target := os.getenv("B2W_TEST_SCREENSHOTS"):
+                Path(target).mkdir(parents=True, exist_ok=True)
+                (Path(target) / "b2w-example-private-card.png").write_bytes(png)
+                page.locator("#operations-panel").screenshot(
+                    path=Path(target) / f"b2w-journal-{width}.png"
+                )
             sale = page.locator("#operation-items li").filter(has_text="Продажа · BTC")
             sale.get_by_role("button", name="Отменить запись").click()
             sale.get_by_role("button", name="Подтвердить отмену").click()
@@ -252,7 +310,18 @@ try:
             assert report.value.path().read_text().splitlines()[1].endswith(",BTC,1,1,1")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.get_by_text("Импортировать CSV", exact=True).click()
-            page.get_by_label("CSV портфеля").set_input_files(
+            csv_input = page.get_by_label("CSV портфеля")
+            csv_input.set_input_files(
+                {
+                    "name": "invalid.csv",
+                    "mimeType": "text/csv",
+                    "buffer": b"symbol,quantity,average_cost_usd\nBTC,4,90\nBTC,5,100\n",
+                }
+            )
+            expect(page.locator("#notice")).to_contain_text("одна строка для BTC")
+            expect(page.get_by_role("button", name="Подтвердить импорт")).to_be_hidden()
+            expect(page.get_by_text("Ручных записей пока нет.")).to_be_visible()
+            csv_input.set_input_files(
                 {
                     "name": "b2w-portfolio.csv",
                     "mimeType": "text/csv",
