@@ -147,3 +147,28 @@ def test_invalid_journal_operation_id(tmp_path, item_id):
     store = Store(tmp_path / "pilot.sqlite3")
     with pytest.raises(MissingOperation):
         store.void_operation(101, item_id)
+
+
+def test_logout_revokes_only_current_session(tmp_path):
+    token = "999999:offline-regression-fixture"
+    now = 1800000000
+    db = str(tmp_path / "pilot.sqlite3")
+    config = Config(True, db, token, "offline-regression-secret-not-for-live-use", frozenset({101}))
+    fields = {"auth_date": str(now), "user": json.dumps({"id": 101})}
+    payload = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    fields["hash"] = hmac.digest(key, payload.encode(), "sha256").hex()
+
+    with TestClient(create_app(config, clock=lambda: now)) as client:
+        assert client.delete("/api/pilot/session").status_code == 401
+        first = client.post("/api/pilot/session", json={"init_data": urlencode(fields)})
+        second = client.post("/api/pilot/session", json={"init_data": urlencode(fields)})
+        assert first.status_code == second.status_code == 200
+        a = {"Authorization": "Bearer " + first.json()["access_token"]}
+        b = {"Authorization": "Bearer " + second.json()["access_token"]}
+        response = client.delete("/api/pilot/session", headers=a)
+        assert response.json() == {"revoked": True}
+        assert response.headers["cache-control"] == "no-store"
+        assert client.get("/api/pilot/status", headers=a).status_code == 401
+        assert client.delete("/api/pilot/session", headers=a).status_code == 401
+        assert client.get("/api/pilot/status", headers=b).status_code == 200
