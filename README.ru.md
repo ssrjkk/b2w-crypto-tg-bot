@@ -1,54 +1,47 @@
 # B2W Crypto
 
-> **Языки:** [English](README.md) · [Русский](README.ru.md)
+[English](README.md) · [Русский](README.ru.md) · [Сайт](https://ssrjkk.github.io/b2w-crypto-tg-bot/) · [Канал B2W](https://t.me/b2wshitpost)
 
-B2W Crypto — личный инструмент наблюдения за рынком, названный в честь [канала B2W](https://t.me/b2wshitpost).
+Инструмент наблюдения за рынком и ручного учёта криптовалют. Публичный сайт (`docs/`) поддерживает восемь активов, котировки по запросу и включаемое вручную автообновление, графики, конвертер, портфель, локальные ценовые правила, JSON-копию и чтение баланса Base Sepolia через браузерный кошелёк.
 
-- [Публичный сайт](https://ssrjkk.github.io/b2w-crypto-tg-bot/) предназначен для просмотра котировок CoinGecko, исторических графиков, учёта портфеля и локальных ценовых алертов. Есть поиск, избранное, конвертер, JSON-копия и проверка кошелька Base Sepolia в режиме чтения. Автообновление включается вручную и работает только в видимой вкладке.
-- [Закрытый пилот](docs/pilot-deployment.md): Mini App с избранным BTC/ETH, историей наблюдений, ценовыми алертами и ручным портфелем, журналом изменений и импортом/экспортом CSV.
-- [Чек-лист выпуска](docs/release-checklist.md) отделяет реализованные функции от открытых задач.
+Закрытый пилот (`app/pilot/`, `app/bot/mini_app/`) — вход разрешённых Telegram-аккаунтов, BTC/ETH, избранное, история наблюдений, алерты, ручной портфель, журнал, экспорт CSV и PNG. Исторические модули торговли, платежей, кошельков и airdrop не входят в пилот.
 
-Старые модули торговли, кошельков, оплат и airdrop хранятся в репозитории, но не включены в пилот.
+## Запуск
 
-[Скриншоты сайта и Mini App](README.md#screenshots) · [Исходники](https://github.com/ssrjkk/b2w-crypto-tg-bot)
-
-Для запуска Mini App и воркера см. [инструкцию пилота](docs/pilot-deployment.md).
-GitHub Pages публикует публичный крипторадар и учебные демо, но не приватный API и не торговые операции.
-
-## Стек
-
-Python, FastAPI, SQLAlchemy, Redis, Celery, aiogram, JavaScript и Web3 SDK.
-
-## Локальный запуск исторического API
+Python 3.11 или 3.12. Из корня репозитория:
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env
-mkdir -p data
-uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+python -m http.server 8080 --bind 127.0.0.1 --directory docs
 ```
 
-SQLite создаёт таблицы при старте; проверка: `/health/live` и `/health/ready`.
-[Инструкция по конфигурации](docs/deployment.md) объясняет локальный Compose.
-Исторический API не предназначен для публикации или использования с реальными средствами.
-Секреты не коммитятся.
+Сайт: http://127.0.0.1:8080/. Изолированная оболочка пилота без секретов:
+
+```bash
+docker build -f Dockerfile.pilot -t b2w-pilot:local .
+docker run --rm -p 127.0.0.1:8000:8000 b2w-pilot:local
+```
+
+Mini App: http://127.0.0.1:8000/mini-app/. Приватный API по умолчанию закрыт. Настройка окружения, запуск бота/воркера, резервное копирование и восстановление — в [инструкции пилота](docs/pilot-deployment.md). Секреты не коммитить.
 
 ## Проверки
 
+В чистом виртуальном окружении без настоящих ключей:
+
 ```bash
-pytest tests/ -v --cov=app
-ruff check app/
-mypy app/
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m flake8 app tests --max-complexity=10 --max-line-length=120
+python -m black --check app tests
+python -m pytest tests/ --allow-hosts=127.0.0.1,::1 --allow-unix-socket
+python -m pip_audit --strict
 ```
 
-## Документация
+Используй `PYTHON_DOTENV_DISABLED=1`. [GitHub Actions](https://github.com/ssrjkk/b2w-crypto-tg-bot/actions) проверяет Python 3.11/3.12, Chromium, контейнер и CodeQL. Скриншоты проверяемой ревизии сохраняются в артефактах браузерных задач. [Старые скриншоты](docs/screenshots/) не подтверждают живой запуск.
 
-- [API](docs/api_reference.md)
-- [Деплой](docs/deployment.md)
-- [Безопасность](SECURITY.md)
+## Ограничения
 
-## Лицензия
+GitHub Pages публикует статический сайт, а не приватный API. Для живого пилота нужны выделенный бот, HTTPS, постоянная SQLite, один воркер и реальная приёмка интеграций. CoinGecko зависит от доступности внешнего API. Локальные записи не шифруются; для изменений требуется Web Locks, при конфликте вкладок нужно повторить действие. Фоновой отправки алертов с сайта нет. Base Sepolia — только чтение, без подписи, транзакций, WalletConnect и X-авторизации. Зависимости не зафиксированы полным lock-файлом. Исторический API не предназначен для публичного запуска или работы с реальными средствами.
 
-MIT — см. [LICENSE](LICENSE).
+[Критерии приёмки](docs/release-checklist.md) · [Архитектура](docs/architecture.md) · [Исторический API](docs/api_reference.md) · [Локальный запуск legacy](docs/deployment.md) · [Безопасность](SECURITY.md).
 
-**Сделано [ssrjkk](https://github.com/ssrjkk).**
+[MIT](LICENSE) · Автор: [ssrjkk](https://github.com/ssrjkk) · [Хаб проектов](https://ssrjkk.github.io/) · [Telegram](https://t.me/ssrjkk). [Источники иллюстраций](docs/assets/editorial/CREDITS.txt).
