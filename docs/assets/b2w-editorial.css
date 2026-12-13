@@ -312,3 +312,17 @@ body { background:var(--paper); }
  .workspace-art .editorial-cutout,.wallet-network .editorial-cutout { width:min(100%,280px); }
 }
 @media(max-width:380px) { .alert-guide { grid-template-columns:1fr; } .alert-guide .editorial-cutout { width:190px; max-width:100%; } }
+
+/* Price history: inspect actual observations using pointer or keyboard. */
+.history-cursor { stroke:#e9e5d6; stroke-width:1; stroke-dasharray:3 4; vector-effect:non-scaling-stroke; pointer-events:none; }
+.history-dot { fill:var(--lime); stroke:#11140e; stroke-width:2; vector-effect:non-scaling-stroke; pointer-events:none; }
+.history-inspector { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem .8rem; align-items:center; margin-top:.8rem; }
+.history-inspector label { font-size:.8rem; color:#c8cbbd; }
+.history-inspector input { grid-column:1/-1; grid-row:2; width:100%; min-width:0; min-height:44px; accent-color:var(--lime); margin:0; }
+.history-inspector output { font-size:.8rem; font-variant-numeric:tabular-nums; text-align:right; }
+.history-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin:.55rem 0 1rem; }
+.history-actions .portfolio-remove { background:#252a20; color:#f8f5ea; border-color:#72766a; font-size:.8rem; }
+@media(max-width:480px) {
+ .history-inspector { grid-template-columns:1fr; }
+ .history-inspector output { text-align:left; grid-row:3; }
+}
