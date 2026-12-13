@@ -29,7 +29,7 @@
     }
   } catch {}
   const workspaceKey='b2w-workspace-v1';
-  let workspacePreview=null, fileGeneration=0;
+  let workspacePreview=null, fileGeneration=0, workspaceRaw=null, workspaceInvalid=false;
   function snapshot(){
     return {version:1,favorites:[...favorites],positions:[...positions].map(([id,row])=>({id,...row})),
       alerts:localAlerts.map(({id,asset,direction,threshold,hit})=>({id,asset,direction,threshold,hit}))};
@@ -52,7 +52,7 @@
         ||!supported(a.asset)||!['above','below'].includes(a.direction)||!validAmount(a.threshold))throw Error('Некорректное ценовое правило.');
       let hit=null;
       if(a.hit!==null){
-        if(!a.hit||!Number.isSafeInteger(a.hit.at)||a.hit.at<=0||a.hit.at>Date.now()+30000
+        if(!a.hit||!Number.isSafeInteger(a.hit.at)||a.hit.at<=0||a.hit.at>8640000000000000
           ||typeof a.hit.price!=='number'||!Number.isFinite(a.hit.price)||a.hit.price<=0||a.hit.price>1e12
           ||!(a.direction==='above'?a.hit.price>=Number(a.threshold):a.hit.price<=Number(a.threshold)))throw Error('Некорректное событие сигнала.');
         hit={at:a.hit.at,price:a.hit.price};
@@ -74,12 +74,57 @@
     positions.clear();for(const [id,p] of state.pos)positions.set(id,p);
     localAlerts=state.rules;
   }
-  function persistWorkspace(){
+  function readWorkspace(raw){
+    workspaceRaw=raw;
     try{
-      localStorage.setItem(workspaceKey,JSON.stringify(snapshot()));
-      for(const key of [storageKey,portfolioKey,alertKey])localStorage.removeItem(key);
-      return true;
-    }catch{return false;}
+      adoptWorkspace(raw===null?{fav:new Set(),pos:new Map(),rules:[]}:validateWorkspace(JSON.parse(raw)),true);
+      workspaceInvalid=false;
+    }catch{
+      workspaceInvalid=true;
+      $('workspace-status').textContent='Сохранённые данные повреждены. Скачай исходную копию перед восстановлением.';
+    }
+  }
+  async function editWorkspace(change,statusId,message,recover=false){
+    const expected=workspaceRaw,status=$(statusId);
+    if(!navigator.locks?.request){
+      status.textContent='Без безопасной блокировки хранилища изменения недоступны. Используй современный браузер через HTTPS.';
+      return false;
+    }
+    try{
+      return await navigator.locks.request(workspaceKey,()=>{
+        const actual=localStorage.getItem(workspaceKey);
+        if(actual!==expected){
+          readWorkspace(actual);discardPreview();render();
+          status.textContent='Данные изменились в другой вкладке. Повтори действие после проверки.';
+          return false;
+        }
+        if(workspaceInvalid&&!recover){
+          status.textContent='Запись заблокирована: сначала скачай исходную копию и восстанови данные.';
+          return false;
+        }
+        const before={fav:new Set(favorites),pos:new Map(positions),rules:localAlerts.map(a=>({...a}))};
+        try{
+          change();
+          const next=JSON.stringify(snapshot());
+          validateWorkspace(JSON.parse(next));
+          localStorage.setItem(workspaceKey,next);
+          workspaceRaw=next;workspaceInvalid=false;
+        }catch(err){
+          adoptWorkspace(before);render();
+          status.textContent='Изменение не сохранено. Предыдущие данные сохранены; проверь хранилище и повтори.';
+          return false;
+        }
+        // Legacy cleanup is best-effort only after the canonical snapshot is durable.
+        for(const key of [storageKey,portfolioKey,alertKey]){
+          try{localStorage.removeItem(key);}catch{}
+        }
+        render();status.textContent=message+' Сохранено в браузере.';
+        return true;
+      });
+    }catch{
+      status.textContent='Хранилище недоступно. Изменение не сохранено.';
+      return false;
+    }
   }
   function discardPreview(){
     ++fileGeneration;workspacePreview=null;$('workspace-preview').hidden=true;
@@ -88,18 +133,19 @@
   function initWorkspace(){
     try{
       const raw=localStorage.getItem(workspaceKey);
-      if(raw!==null)adoptWorkspace(validateWorkspace(JSON.parse(raw)));
-      else if(favorites.size||positions.size||localAlerts.length){
-        if(!persistWorkspace())$('workspace-status').textContent='Перенос старых локальных записей не подтверждён. Сохрани резервную копию.';
-      }
+      if(raw!==null)readWorkspace(raw);
+      else if(favorites.size||positions.size||localAlerts.length)
+        void editWorkspace(()=>{},'workspace-status','Старые записи перенесены.');
     }catch{
-      $('workspace-status').textContent='Сохранённую копию не удалось прочитать. Можно восстановить данные из JSON.';
+      workspaceInvalid=true;
+      $('workspace-status').textContent='Хранилище недоступно. Изменения заблокированы.';
     }
     for(const id of ['workspace-export','workspace-clear','workspace-file'])$(id).disabled=false;
     $('workspace-export').addEventListener('click',()=>{
-      const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});
+      const raw=workspaceInvalid&&workspaceRaw!==null?workspaceRaw:JSON.stringify(snapshot(),null,2);
+      const blob=new Blob([raw],{type:'application/json'});
       const url=URL.createObjectURL(blob),link=node('a','');
-      link.href=url;link.download='b2w-workspace.json';document.body.append(link);link.click();link.remove();
+      link.href=url;link.download=workspaceInvalid?'b2w-workspace-recovery.json':'b2w-workspace.json';document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
       $('workspace-status').textContent='Копия подготовлена. Храни файл приватно.';
     });
@@ -123,34 +169,23 @@
     $('workspace-cancel').addEventListener('click',()=>{discardPreview();$('workspace-status').textContent='Импорт отменён.';});
     $('workspace-apply').addEventListener('click',()=>{
       if(!workspacePreview)return;
-      adoptWorkspace(workspacePreview);discardPreview();
-      const saved=persistWorkspace();render();
-      $('workspace-status').textContent=saved?'Рабочая копия восстановлена.':'Копия восстановлена только в этой вкладке: запись в хранилище не подтверждена.';
+      const preview=workspacePreview;
+      void editWorkspace(()=>{adoptWorkspace(preview);discardPreview();},'workspace-status','Рабочая копия восстановлена.',true);
     });
     $('workspace-clear').addEventListener('click',()=>{
       if(!window.confirm('Удалить избранное, портфель и все локальные ценовые правила B2W?'))return;
-      favorites.clear();positions.clear();localAlerts=[];discardPreview();
-      const saved=persistWorkspace();render();
-      $('workspace-status').textContent=saved?'Локальные записи очищены.':'Записи очищены в этой вкладке; очистка хранилища не подтверждена.';
+      void editWorkspace(()=>{favorites.clear();positions.clear();localAlerts=[];discardPreview();},'workspace-status','Локальные записи очищены.',true);
     });
     window.addEventListener('storage',event=>{
       if(event.key!==workspaceKey&&event.key!==null)return;
       try{
         const raw=localStorage.getItem(workspaceKey);
-        adoptWorkspace(raw===null?{fav:new Set(),pos:new Map(),rules:[]}:validateWorkspace(JSON.parse(raw)),true);
-        discardPreview();render();
-        $('workspace-status').textContent='Рабочая копия обновлена из другой вкладки.';
+        readWorkspace(raw);discardPreview();render();
+        if(!workspaceInvalid)$('workspace-status').textContent='Рабочая копия обновлена из другой вкладки.';
       }catch{$('workspace-status').textContent='Не удалось прочитать изменение другой вкладки.';}
     });
   }
-  function savePositions() {
-    try {
-      if(!persistWorkspace())throw Error('storage');
-      $('local-portfolio-status').textContent='Сохранено в этом браузере.';
-    } catch {
-      $('local-portfolio-status').textContent='Хранилище недоступно. Записи сохраняются только до закрытия вкладки.';
-    }
-  }
+  const savePositions=change=>editWorkspace(change,'local-portfolio-status','Позиции обновлены.');
   function renderPortfolio() {
     const rows=$('local-portfolio-rows');
     const focused=rows.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
@@ -169,7 +204,7 @@
       const cell=document.createElement('td'),remove=node('button','Удалить','portfolio-remove');
       remove.type='button';remove.setAttribute('aria-label','Удалить '+symbol+' из портфеля');
       remove.addEventListener('click',()=>{
-        positions.delete(id);savePositions();renderPortfolio();$('local-asset').focus();
+        void savePositions(()=>positions.delete(id)).then(()=>$('local-asset').focus());
       });
       const edit=node('button','Редактировать','portfolio-remove');
       edit.type='button';edit.setAttribute('aria-label','Редактировать '+symbol+' в портфеле');
@@ -238,7 +273,7 @@
           ||!assets.some(x=>x[0]===a.asset)||!['above','below'].includes(a.direction)
           ||!validAmount(a.threshold))continue;
         seen.add(a.id);
-        const hit=a.hit&&Number.isSafeInteger(a.hit.at)&&a.hit.at>0&&a.hit.at<=Date.now()+30000
+        const hit=a.hit&&Number.isSafeInteger(a.hit.at)&&a.hit.at>0&&a.hit.at<=8640000000000000
           &&typeof a.hit.price==='number'&&Number.isFinite(a.hit.price)&&a.hit.price>0&&a.hit.price<=1e12
           &&(a.direction==='above'?a.hit.price>=Number(a.threshold):a.hit.price<=Number(a.threshold))
           ?{at:a.hit.at,price:a.hit.price}:null;
@@ -246,21 +281,14 @@
       }
     }
   }catch{}
-  function saveAlerts(message) {
-    try {
-      if(!persistWorkspace())throw Error('storage');
-      $('local-alert-status').textContent=message+' Сохранено в браузере.';
-    }catch{
-      $('local-alert-status').textContent=message+' Хранилище недоступно: правило действует только в этой вкладке.';
-    }
-  }
+  const saveAlerts=(change,message)=>editWorkspace(change,'local-alert-status',message);
   const onSide=(a,price)=>a.direction==='above'?price>=Number(a.threshold):price<=Number(a.threshold);
   function baselineFor(a) {
     const q=quotes.get(a.asset);
     return fresh(q)?{at:q.at,side:onSide(a,q.price)}:null;
   }
-  function checkAlerts() {
-    let hits=0;
+  async function checkAlerts() {
+    const hits=[];
     for(const a of localAlerts){
       if(a.hit)continue;
       const q=quotes.get(a.asset);
@@ -268,10 +296,15 @@
       const side=onSide(a,q.price),prev=a.baseline&&a.baseline.at<=Date.now()+30000?a.baseline:null;
       if(prev&&q.at<=prev.at)continue;
       if(prev&&!prev.side&&side&&q.at-prev.at<=300000){
-        a.hit={at:q.at,price:q.price};a.baseline=null;hits++;
+        hits.push({id:a.id,hit:{at:q.at,price:q.price}});
       }else a.baseline={at:q.at,side};
     }
-    if(hits)saveAlerts('Новые пересечения: '+hits+'.');
+    if(hits.length)await saveAlerts(()=>{
+      for(const event of hits){
+        const rule=localAlerts.find(a=>a.id===event.id);
+        if(rule&&!rule.hit){rule.hit=event.hit;rule.baseline=null;}
+      }
+    },'Новые пересечения: '+hits.length+'.');
   }
   function renderAlerts(){
     const rows=$('local-alert-rows');
@@ -286,16 +319,16 @@
         const rearm=node('button','Повторить','portfolio-remove');
         rearm.type='button';rearm.setAttribute('aria-label','Повторить '+description);
         rearm.addEventListener('click',()=>{
-          a.hit=null;a.baseline=baselineFor(a);saveAlerts('Правило снова активно.');renderAlerts();$('local-alert-asset').focus();
+          void saveAlerts(()=>{a.hit=null;a.baseline=baselineFor(a);},'Правило снова активно.').then(()=>$('local-alert-asset').focus());
         });cell.append(rearm);
       }
       const remove=node('button','Удалить','portfolio-remove');
       remove.type='button';remove.setAttribute('aria-label','Удалить правило '+description);
       remove.addEventListener('click',()=>{
-        localAlerts=localAlerts.filter(x=>x.id!==a.id);saveAlerts('Правило удалено.');renderAlerts();$('local-alert-asset').focus();
+        void saveAlerts(()=>{localAlerts=localAlerts.filter(x=>x.id!==a.id);},'Правило удалено.').then(()=>$('local-alert-asset').focus());
       });cell.append(remove);
       tr.append(label,node('td',(a.direction==='above'?'≥ ':'≤ ')+money.format(Number(a.threshold))),
-        node('td',a.hit?'Сработало':a.baseline&&fresh(quotes.get(a.asset))?'Ожидает пересечения':'Ожидает наблюдения'),
+        node('td',a.hit?(a.hit.at>Date.now()+30000?'Сработало · проверь часы':'Сработало'):a.baseline&&fresh(quotes.get(a.asset))?'Ожидает пересечения':'Ожидает наблюдения'),
         node('td',a.hit?money.format(a.hit.price)+' · '+new Date(a.hit.at).toLocaleString('ru-RU'):'—'),cell);
       rows.append(tr);
     }
@@ -333,9 +366,7 @@
       const cell=document.createElement('td'),star=node('button',favorites.has(id)?'★':'☆','favorite');
       star.type='button';star.setAttribute('aria-label',symbol+' в избранном');star.setAttribute('aria-pressed',String(favorites.has(id)));
       star.addEventListener('click',()=>{
-        if(favorites.has(id))favorites.delete(id);else favorites.add(id);
-        if(!persistWorkspace())$('workspace-status').textContent='Избранное изменено только в этой вкладке: запись не подтверждена.';
-        render();
+        void editWorkspace(()=>{if(favorites.has(id))favorites.delete(id);else favorites.add(id);},'workspace-status','Избранное обновлено.');
         const replacement=[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===symbol+' в избранном');
         (replacement||$('favorites-only')).focus();
       });
@@ -517,9 +548,9 @@
       }
       if(!next.size)throw Error('No usable quotes');
       for(const [id,previous] of quotes)if(!next.has(id))next.set(id,{...previous,missing:true});
-      quotes=next;failed=false;retryAfter=0;checkAlerts();
+      quotes=next;failed=false;retryAfter=0;await checkAlerts();
     }catch{
-      failed=true;checkAlerts();$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
+      failed=true;await checkAlerts();$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
     }finally{
       clearTimeout(timer);busy=false;$('market-refresh').disabled=false;$('history-refresh').disabled=false;render();updateStatus();
     }
@@ -537,11 +568,11 @@
     if(!assets.some(a=>a[0]===id)||!validAmount(quantity)||!validAmount(cost,true)){
       $('local-portfolio-status').textContent='Проверь количество и цену: до 1 млрд, не более 8 знаков после точки.';return;
     }
-    positions.set(id,{quantity,cost});savePositions();renderPortfolio();
+    void savePositions(()=>positions.set(id,{quantity,cost}));
   });
   $('local-clear').addEventListener('click',()=>{
     if(!positions.size||!window.confirm('Удалить все локальные позиции B2W?'))return;
-    positions.clear();savePositions();renderPortfolio();
+    void savePositions(()=>positions.clear());
   });
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('history-asset').append(option);}
   for(const id of ['history-asset','history-days']){$(id).disabled=false;$(id).addEventListener('change',selectHistory);}
@@ -557,7 +588,7 @@
     if(localAlerts.length>=20){$('local-alert-status').textContent='Достигнут лимит 20 правил.';return;}
     let id;do{id=Date.now()+'-'+Math.floor(Math.random()*1e9);}while(localAlerts.some(a=>a.id===id));
     const a={id,asset,direction,threshold,hit:null,baseline:null};
-    a.baseline=baselineFor(a);localAlerts.push(a);saveAlerts('Правило создано.');renderAlerts();
+    a.baseline=baselineFor(a);void saveAlerts(()=>localAlerts.push(a),'Правило создано.');
   });
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   function autoTick(){
