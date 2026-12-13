@@ -380,3 +380,33 @@ def test_portfolio_snapshot_preserves_contract_and_owner_scope(tmp_path):
     expired = store.portfolio(101, now + 301)
     assert expired["total_value"] is None
     assert all(row["stale"] and row["value"] is None for row in expired["items"])
+
+
+def test_session_clock_observation_survives_restart_and_revokes_expired_token(tmp_path):
+    path = tmp_path / "pilot.db"
+    store = Store(path)
+    now = 1800000000
+    store.start_session("expired", 101, now + 1800, now)
+    store.start_session("other", 202, now + 1801, now + 1)
+    assert store.session_user("expired", now + 1799) == 101
+    assert store.session_user("expired", now + 1800) is None
+    assert Store(path).session_user("expired", now + 1799) is None
+    assert Store(path).session_user("other", now + 1800) == 202
+    assert Store(path).session_user("other", now + 1700) is None
+    store.start_session("new", 101, now + 3500, now + 1700)
+    assert Store(path).session_user("new", now + 1700) == 101
+
+
+def test_journal_attempt_lookup_and_idempotent_retry_are_owner_scoped(tmp_path):
+    store = Store(tmp_path / "pilot.db")
+    request_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    fields = ("2027-01-15", "BTC", "buy", "2", "100", "0")
+    assert store.operation_attempt(101, request_id) is None
+    first = store.add_operation(101, request_id, fields)
+    assert store.operation_attempt(101, request_id) == first
+    assert store.operation_attempt(202, request_id) is None
+    assert store.add_operation(101, request_id, fields) == first
+    second = store.add_operation(101, "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee", fields)
+    assert first != second
+    store.void_operation(101, first)
+    assert store.operation_attempt(101, request_id) == first
