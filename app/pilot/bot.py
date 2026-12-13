@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlencode, urlsplit
@@ -13,7 +12,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
-from app.pilot.worker import CHAT_ID_MAX, TOKEN_PATTERN
+from app.pilot.config import enabled, parse_allowlist, parse_token
 
 LOG = logging.getLogger(__name__)
 
@@ -26,17 +25,10 @@ class BotSettings:
 
 
 def read_settings(env: Mapping[str, str]) -> BotSettings | None:
-    if env.get("B2W_PILOT_ENABLED", "").strip().lower() not in {"1", "true"}:
+    if not enabled(env.get("B2W_PILOT_ENABLED", "")):
         return None
-    token = env.get("B2W_PILOT_BOT_TOKEN", "").strip()
-    if not TOKEN_PATTERN.fullmatch(token):
-        raise ValueError("B2W_PILOT_BOT_TOKEN is missing or invalid")
-    ids = [part.strip() for part in env.get("B2W_PILOT_TELEGRAM_IDS", "").split(",")]
-    if len(ids) > 50 or any(not re.fullmatch(r"[0-9]{1,16}", part) for part in ids):
-        raise ValueError("B2W_PILOT_TELEGRAM_IDS requires 1–50 positive numeric IDs")
-    allowlist = frozenset(map(int, ids))
-    if not all(1 <= uid <= CHAT_ID_MAX for uid in allowlist):
-        raise ValueError("B2W_PILOT_TELEGRAM_IDS contains an invalid ID")
+    token = parse_token(env.get("B2W_PILOT_BOT_TOKEN", ""))
+    allowlist = parse_allowlist(env.get("B2W_PILOT_TELEGRAM_IDS", ""))
     url = env.get("B2W_PILOT_MINI_APP_URL", "").strip()
     parts = urlsplit(url)
     if (
@@ -100,7 +92,7 @@ def build_dispatcher(settings: BotSettings) -> Dispatcher:
                 [InlineKeyboardButton(text="Канал B2W", url="https://t.me/b2wshitpost")],
             ]
         else:
-            text = "B2W — меньше шума. Наблюдай за BTC и ETH, ставь алерты и веди ручной портфель."
+            text = "B2W: цены BTC и ETH, ценовые уведомления и ручной портфель."
         await message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard))
 
     dispatcher = Dispatcher(disable_fsm=True)
