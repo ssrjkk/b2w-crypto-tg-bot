@@ -94,6 +94,22 @@ def check(browser, url, width):
     assert not requested_external, requested_external
     expect(page.locator(".hero-art img")).to_be_visible()
     assert page.locator(".hero-art img").evaluate("(img) => img.complete && img.naturalWidth > 0")
+    assert page.locator(".editorial-cutout").count() == 6
+    for section, art in [
+        ("#market .desk-head", "market"),
+        (".history-desk", "history"),
+        ("#local-portfolio", "portfolio"),
+        ("#local-alerts", "alerts"),
+        ("#workspace", "workspace"),
+        ("#wallet", "wallet"),
+    ]:
+        graphic = page.locator(f'{section} [data-art="{art}"] img')
+        expect(graphic).to_be_visible()
+        graphic.scroll_into_view_if_needed()
+        expect(graphic).to_have_js_property("complete", True)
+        assert graphic.evaluate("(img) => img.naturalWidth > 0")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#market-refresh").scroll_into_view_if_needed()
     expect(page.locator("#market-rows tr")).to_have_count(8)
     page.get_by_label("Поиск актива").fill("solana")
     expect(page.locator("#market-rows tr")).to_have_count(1)
