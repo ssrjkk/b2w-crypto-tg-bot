@@ -2,6 +2,8 @@
 import base64
 import hashlib
 import io
+import os
+from urllib.parse import urlparse
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -20,6 +22,30 @@ SOURCES = {
     "workspace": ("Floppy_disk_2009_G1.jpg", "41d7255d47bd635168a736fa5948dd204d89e70e", (8, 8, 280, 149)),
     "wallet": ("Computer_Motherboard_Closeup.jpg", "25d13999f0b31a1cc2b3e016f1eb197f02e6167e", (7, 7, 296, 185)),
 }
+
+
+# Independent public archive; used when Wikimedia is unavailable.
+LOC_SOURCES = {
+    "market": "https://tile.loc.gov/storage-services/service/pnp/gsc/5a30000/5a30000/5a30032r.jpg",
+    "history": "https://cdn.loc.gov/service/pnp/ds/06700/06719r.jpg",
+    "portfolio": "https://cdn.loc.gov/service/pnp/cph/3a00000/3a09000/3a09300/3a09325r.jpg",
+    "alerts": "https://cdn.loc.gov/service/pnp/ppmsca/34300/34371r.jpg",
+    "workspace": "https://cdn.loc.gov/service/pnp/ppmsca/41500/41590r.jpg",
+    "wallet": "https://cdn.loc.gov/service/pnp/highsm/17900/17910r.jpg",
+}
+
+
+def loc_bytes(section):
+    url = LOC_SOURCES[section]
+    request = Request(url, headers={"User-Agent": "B2W editorial archive import (github.com/ssrjkk/b2w-crypto-tg-bot)"})
+    with urlopen(request, timeout=25) as response:
+        if urlparse(response.geturl()).hostname not in {"cdn.loc.gov", "tile.loc.gov", "loc.gov", "www.loc.gov"}:
+            raise ValueError("Unexpected LOC archive origin")
+        raw = response.read(4 * 1024 * 1024 + 1)
+    if len(raw) > 4 * 1024 * 1024:
+        raise ValueError("Archive image too large")
+    print("LOC source", section, hashlib.sha256(raw).hexdigest())
+    return raw
 
 
 def source_bytes(name, sha):
@@ -45,7 +71,12 @@ def build():
         if group is None:
             raise ValueError("Missing archive photo layer")
         x, y, w, h = bounds
-        with Image.open(io.BytesIO(source_bytes(name, sha))) as original:
+        try:
+            raw = loc_bytes(section) if os.getenv('B2W_ARCHIVE_SOURCE') == 'loc' else source_bytes(name, sha)
+        except (OSError, ValueError) as exc:
+            print(f'Archive unavailable for {section}: {type(exc).__name__}: {exc}')
+            continue
+        with Image.open(io.BytesIO(raw)) as original:
             photo = ImageOps.fit(ImageOps.exif_transpose(original).convert("RGB"), (w * 2, h * 2))
         grey = ImageOps.grayscale(photo)
         photo = ImageOps.colorize(ImageOps.autocontrast(grey), "#1b2018", "#ece7d5")
@@ -59,6 +90,8 @@ def build():
             "href": "data:image/jpeg;base64," + encoded,
         })
         staged[path] = ET.tostring(root, encoding="unicode") + "\n"
+    if not staged:
+        raise RuntimeError('No archive images available; original illustrations retained')
     for path, svg in staged.items():
         path.write_text(svg, encoding="utf-8")
         # Print only public asset bytes in short lines for the read-only connector import.
