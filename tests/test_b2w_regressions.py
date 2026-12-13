@@ -1,13 +1,16 @@
 """Regression checks for malformed IDs and dependency metadata drift."""
 
+import hmac
+import json
 import tomllib
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.pilot.server import Config, create_app
+from app.pilot.server import Config, create_app, telegram_user
 from app.pilot.store import MissingAlert, Store
 
 
@@ -83,3 +86,51 @@ def test_clock_rollback_drops_future_delivery(tmp_path):
     assert store.ingest_quote("BTC", Decimal("110"), now + 10, now + 10) == 1
     assert store.claim_delivery(now, frozenset({101})) is None
     assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
+
+
+def test_signed_deeply_nested_user_fails_closed():
+    token = "999999:offline-regression-fixture"
+    now = 1800000000
+    fields = {"auth_date": str(now), "user": "[" * 1500 + "0" + "]" * 1500}
+    payload = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    signing_key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    fields["hash"] = hmac.digest(signing_key, payload.encode(), "sha256").hex()
+    assert telegram_user(urlencode(fields), token, now) is None
+
+
+def test_market_health_requires_session_and_does_not_leak_queue(tmp_path):
+    token = "999999:offline-regression-fixture"
+    now = 1800000000
+    db = str(tmp_path / "pilot.sqlite3")
+    config = Config(
+        True, db, token, "offline-regression-secret-not-for-live-use", frozenset({101})
+    )
+    fields = {"auth_date": str(now), "user": json.dumps({"id": 101})}
+    payload = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    fields["hash"] = hmac.digest(key, payload.encode(), "sha256").hex()
+
+    with TestClient(create_app(config, clock=lambda: now)) as client:
+        assert client.get("/api/pilot/status").status_code == 401
+        login = client.post("/api/pilot/session", json={"init_data": urlencode(fields)})
+        assert login.status_code == 200
+        headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+        response = client.get("/api/pilot/status", headers=headers)
+        assert response.json() == {
+            "worker_state": "not_started",
+            "last_cycle_at": None,
+            "fresh_assets": 0,
+            "total_assets": 2,
+        }
+        store = Store(db)
+        store.worker_started(now, False)
+        store.worker_cycle_finished(now, 1)
+        store.ingest_quote("BTC", Decimal("100"), now, now)
+        response = client.get("/api/pilot/status", headers=headers)
+        assert response.json() == {
+            "worker_state": "running",
+            "last_cycle_at": "2027-01-15T08:00:00+00:00",
+            "fresh_assets": 1,
+            "total_assets": 2,
+        }
+        assert response.headers["cache-control"] == "no-store"
