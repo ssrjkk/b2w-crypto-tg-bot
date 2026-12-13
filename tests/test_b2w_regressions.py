@@ -172,3 +172,22 @@ def test_logout_revokes_only_current_session(tmp_path):
         assert client.get("/api/pilot/status", headers=a).status_code == 401
         assert client.delete("/api/pilot/session", headers=a).status_code == 401
         assert client.get("/api/pilot/status", headers=b).status_code == 200
+
+
+def test_pilot_body_limit_rejects_large_and_chunked_requests(tmp_path):
+    config = Config(False, str(tmp_path / "disabled.db"), "", "", frozenset())
+    with TestClient(create_app(config)) as client:
+        oversized = client.post("/api/pilot/session", content=b"x" * 32769)
+        assert oversized.status_code == 413
+        assert oversized.json() == {"detail": "Request body too large"}
+        assert oversized.headers["cache-control"] == "no-store"
+
+        def chunks():
+            yield b"x" * 16384
+            yield b"x" * 16384
+            yield b"x"
+
+        streamed = client.post("/api/pilot/session", content=chunks())
+        assert streamed.status_code == 413
+        assert client.get("/health/live").status_code == 200
+        assert client.post("/api/pilot/session", json={"init_data": "invalid"}).status_code == 503
