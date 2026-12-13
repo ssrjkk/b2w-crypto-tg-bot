@@ -22,6 +22,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const serial={market:0,alerts:0,portfolio:0};
   let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, operationsSerial=0, operationAttempt=null, shareReport=null, importContent=null;
   const active=new AbortController();
+  let sessionRequests=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
   function e(tag,text,cls){
     const n=document.createElement(tag);
@@ -44,7 +45,8 @@ window.addEventListener('DOMContentLoaded', () => {
     $('gate').hidden=false;$('pilot').hidden=true;back?.hide?.();
   }
   function endSession(status){
-    ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
+    ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;startAlert=null;
+    sessionRequests.abort();sessionRequests=new AbortController();
     for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
     $('market-health').textContent='Проверяем источник цен…';
     $('total-value').textContent='—';$('portfolio-note').textContent='';
@@ -77,13 +79,19 @@ window.addEventListener('DOMContentLoaded', () => {
     let response;
     const controller=new AbortController();
     const abort=()=>controller.abort();
-    if(active.signal.aborted)abort();
-    else active.signal.addEventListener('abort',abort,{once:true});
+    const parent=sessionRequests.signal;
+    for(const signal of [active.signal,parent]){
+      if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
+    }
+    const cleanup=()=>{
+      clearTimeout(timer);
+      for(const signal of [active.signal,parent])signal.removeEventListener('abort',abort);
+    };
     const timer=setTimeout(abort,15000);
     try{
       response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
     }catch{
-      clearTimeout(timer);active.signal.removeEventListener('abort',abort);
+      cleanup();
       throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
     }
     try{
@@ -93,6 +101,7 @@ window.addEventListener('DOMContentLoaded', () => {
         return blob;
       }
       const json=await response.json().catch(()=>null);
+      if(controller.signal.aborted)throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
       if(!session&&token!==accessToken)throw new RequestError(401,message(401));
       if(!response.ok){
         if(!session&&(response.status===401||response.status===403))endSession(response.status);
@@ -100,8 +109,11 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       if(!json||typeof json!=='object')throw new RequestError(0,'Сервис вернул неожиданный ответ. Повторите загрузку.');
       return json;
+    }catch(err){
+      if(controller.signal.aborted)throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
+      throw err;
     }finally{
-      clearTimeout(timer);active.signal.removeEventListener('abort',abort);
+      cleanup();
     }
   }
   function items(o){return Array.isArray(o?.items)?o.items:[];}
@@ -473,6 +485,7 @@ window.addEventListener('DOMContentLoaded', () => {
     $('share-result').checked=false;
     const canvas=$('share-preview'),ctx=canvas.getContext('2d');
     if(ctx)ctx.clearRect(0,0,canvas.width,canvas.height);
+    $('share-hint').textContent='';
   }
   function drawShare(){
     if(!shareReport)return;
