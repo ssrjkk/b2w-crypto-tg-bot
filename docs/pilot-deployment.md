@@ -266,3 +266,15 @@ still poll without Telegram credentials when delivery is disabled. Signed
 Telegram launch fields reject ambiguous names and literal CR/LF separators
 before HMAC verification. This does not remove the need for HTTPS or ingress
 rate limits.
+
+### Recovery after restoring a snapshot or correcting the clock
+
+A snapshot must pass both SQLite quick_check and foreign_key_check. Restore
+clears sessions and worker health, quarantines pending or uncertain deliveries,
+and resets waiting alert baselines. The first accepted observation establishes
+a new baseline without sending an alert solely because of a restored price.
+After clock rollback, an observation in the future cannot block the new feed;
+future history for that asset is removed and waiting rules are initialized
+again. Future-dated delivery claims are quarantined, not retried. These
+semantics assume a single worker; do not run multiple delivery processes.
+Keep a synchronized system clock and preserve an offline backup before recovery.
