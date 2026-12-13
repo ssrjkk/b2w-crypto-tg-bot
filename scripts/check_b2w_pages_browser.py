@@ -21,6 +21,30 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def check(browser, url, width):
     context = browser.new_context(viewport={"width": width, "height": 900})
     requested_external = []
+    context.add_init_script("""
+        window.walletCalls=[];
+        window.walletChain='0x2105';
+        window.walletAccount='0x'+'a'.repeat(40);
+        window.walletListeners={};
+        window.ethereum={
+          on(event,callback){walletListeners[event]=callback},
+          removeListener(event){delete walletListeners[event]},
+          async request({method,params}){
+            walletCalls.push(method);
+            if(method==='eth_chainId')return walletChain;
+            if(method==='eth_requestAccounts'){
+              walletListeners.accountsChanged?.([walletAccount]);
+              return [walletAccount];
+            }
+            if(method==='eth_accounts')return [walletAccount];
+            if(method==='eth_getBalance'){
+              if(params[0]!==walletAccount||params[1]!=='latest')throw Error('bad params');
+              return '0xde0b6b3a7640000';
+            }
+            throw Error('unexpected method '+method);
+          }
+        };
+    """)
     page = context.new_page()
     page.clock.install()
     page_errors = []
@@ -212,6 +236,23 @@ def check(browser, url, width):
     page.get_by_role("button", name="Удалить правило BTC", exact=False).click()
     expect(page.locator("#local-alert-rows")).to_contain_text("Нет ценовых правил")
     assert len(alert_calls) == 2
+    assert page.evaluate("walletCalls.length") == 0
+    page.get_by_role("button", name="Подключить тестовый кошелёк").click()
+    expect(page.locator("#wallet-status")).to_contain_text("Выбери Base Sepolia")
+    assert page.evaluate("walletCalls") == ["eth_chainId"]
+    page.evaluate("() => {window.walletChain='0x14a34'}")
+    page.get_by_role("button", name="Подключить тестовый кошелёк").click()
+    expect(page.locator("#wallet-balance")).to_have_text("1 ETH (testnet)")
+    expect(page.locator("#wallet-address")).to_have_text("0x" + "a" * 40)
+    page.get_by_role("button", name="Обновить баланс").click()
+    expect(page.locator("#wallet-balance")).to_have_text("1 ETH (testnet)")
+    assert page.evaluate("walletCalls.filter(x=>x==='eth_requestAccounts').length") == 1
+    page.evaluate("() => {window.walletChain='0x2105';walletListeners.chainChanged('0x2105')}")
+    expect(page.locator("#wallet-balance")).to_have_text("—")
+    expect(page.locator("#wallet-refresh")).to_be_disabled()
+    assert set(page.evaluate("walletCalls")) <= {
+        "eth_chainId", "eth_requestAccounts", "eth_accounts", "eth_getBalance"
+    }
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not requested_external, requested_external
     assert not page_errors, page_errors
