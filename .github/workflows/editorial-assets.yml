@@ -1,10 +1,5 @@
 name: Editorial asset import
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/editorial-assets.yml'
-      - 'scripts/build_b2w_editorial.py'
   workflow_dispatch:
 permissions:
   contents: read
