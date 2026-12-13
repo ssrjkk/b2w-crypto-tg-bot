@@ -285,3 +285,6 @@ body { background:var(--paper); }
  .allocation-panel { grid-template-columns:1fr; gap:.65rem; }
  .allocation-legend li { gap:.35rem; }
 }
+
+.market-desk .market-asset-link { border:0; background:none; padding:0; color:inherit; font-weight:750; text-decoration:underline; text-decoration-color:#a3b66a; text-underline-offset:.22em; cursor:pointer; min-height:28px; }
+.market-desk .market-asset-link:hover { color:var(--lime); }
