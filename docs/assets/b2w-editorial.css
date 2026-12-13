@@ -191,3 +191,8 @@ body { background:var(--paper); }
   .history-metrics { grid-template-columns:1fr 1fr; }
   .history-metrics>div:last-child { grid-column:1/-1; }
 }
+
+.local-alerts .market-table { min-width:36rem; }
+.local-alerts td:last-child { display:flex; flex-wrap:wrap; gap:.4rem; }
+.local-alerts .portfolio-remove { font-size:.82rem; }
+.local-alerts .section-head { border-left:4px solid var(--lime); padding-left:.9rem; }
