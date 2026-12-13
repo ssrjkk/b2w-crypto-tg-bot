@@ -226,3 +226,14 @@ than risking a replay. The source is not changed. Before switching the service
 to a restored copy, stop the old app and worker, smoke-check the new database
 with delivery disabled, and note that changes newer than the snapshot won't
 be present. Do not switch back and forth with both workers running.
+
+### Explicit session termination
+
+The Mini App can revoke the current bearer session using authenticated
+`DELETE /api/pilot/session`. Other sessions belonging to the same account are
+not revoked. The UI clears private rendered data and returns to the access
+screen. If the request fails, local data is still cleared, but the server-side
+revocation is explicitly unconfirmed and the old token may remain valid until
+expiry. Revocation does not invalidate Telegram launch data itself; a fresh,
+valid signed launch can obtain a new session. API requests have a 15-second
+client deadline, including JSON and CSV response reads.
