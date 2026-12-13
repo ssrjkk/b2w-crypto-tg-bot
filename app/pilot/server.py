@@ -608,6 +608,15 @@ def create_app(config: Config | None = None, clock: Callable[[], float] = time.t
         result = await call_next(request)
         result.headers["X-Content-Type-Options"] = "nosniff"
         result.headers["Referrer-Policy"] = "no-referrer"
+        result.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.url.path == "/mini-app/":
+            result.headers["Content-Security-Policy"] = (
+                "default-src 'none'; script-src 'self' https://telegram.org; "
+                "style-src 'self' 'unsafe-inline'; font-src 'self'; "
+                "img-src 'self' data: blob:; connect-src 'self'; "
+                "base-uri 'none'; object-src 'none'; form-action 'self'; "
+                "frame-ancestors 'self' https://web.telegram.org"
+            )
         if request.url.path.startswith("/api/pilot/"):
             result.headers["Cache-Control"] = "no-store"
         return result
