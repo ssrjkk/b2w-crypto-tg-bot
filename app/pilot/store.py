@@ -107,7 +107,9 @@ def bounded_decimal(raw: str | Decimal, *, zero: bool = False, places: int = 8) 
         raise ValueError("Amount out of range")
     if value.as_tuple().exponent < -places:
         raise ValueError(f"Use up to {places} decimal places")
-    return value
+    # Canonicalize zero before fixed-point formatting: a huge positive exponent
+    # on Decimal zero is otherwise capable of allocating a huge string.
+    return Decimal(0) if value.is_zero() else value
 
 
 def number_text(value: Decimal) -> str:
