@@ -49,7 +49,7 @@ window.addEventListener('DOMContentLoaded', () => {
     sessionRequests.abort();sessionRequests=new AbortController();
     for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
     $('market-health').textContent='Проверяем источник цен…';
-    $('total-value').textContent='—';$('portfolio-note').textContent='';
+    $('total-value').textContent='—';$('portfolio-note').textContent='';$('portfolio-loaded').textContent='';
     operationAttempt=null;resetShare();$('operation-form').reset();$('operations-panel').open=false;
     $('operation-summary').textContent='';$('operation-days').value='30';
     $('activity-total').textContent='';$('portfolio-activity').open=false;$('activity-days').value='7';
@@ -95,8 +95,11 @@ window.addEventListener('DOMContentLoaded', () => {
       throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
     }
     try{
-      if(csv&&response.ok&&response.headers.get('Content-Type')?.startsWith('text/csv')){
+      if(csv&&response.ok){
+        if(response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='text/csv')
+          throw new RequestError(0,'Сервис вернул неожиданный формат файла. Повторите выгрузку.');
         const blob=await response.blob();
+        if(controller.signal.aborted)throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
         if(token!==accessToken)throw new RequestError(401,message(401));
         return blob;
       }
@@ -122,15 +125,15 @@ window.addEventListener('DOMContentLoaded', () => {
   function controls(busy){
     $('pilot').querySelectorAll('button, input, select').forEach(n=>{n.disabled=busy;});
   }
-  async function mutate(op,after,label,busyLabel='Сохраняем…'){
+  async function mutate(op,after,label,busyLabel='Сохраняем…',invalidate=null){
     if(locked||!accessToken)return;
     locked=true;const g=generation;controls(true);notice(busyLabel);
     try{
       const data=await op();
       if(!accessToken||g!==generation)return;
-      // An older GET may have captured state before the mutation committed.
-      // Invalidate all outstanding view reads before rendering its response.
-      for(const target of views)++serial[target];
+      // Only writes rendering a replacement snapshot invalidate that view.
+      // CSV downloads and previews must not discard legitimate in-flight reads.
+      if(invalidate)++serial[invalidate];
       await after(data);
       if(accessToken&&g===generation)notice(label);
     }catch(err){
@@ -188,7 +191,7 @@ window.addEventListener('DOMContentLoaded', () => {
     for(const sym of symbols){
       const on=saved.includes(sym);
       const n=button(on?sym+' · в избранном':'+ '+sym,()=>mutate(
-        ()=>request('/watchlist/'+sym,{method:on?'DELETE':'PUT'}),showWatch,on?'Удалено из избранного.':'Добавлено в избранное.'));
+        ()=>request('/watchlist/'+sym,{method:on?'DELETE':'PUT'}),showWatch,on?'Удалено из избранного.':'Добавлено в избранное.','Сохраняем…','market'));
       n.setAttribute('aria-pressed',String(on));n.setAttribute('aria-label',sym+' в избранном');box.append(n);
     }
     controls(locked);
@@ -271,6 +274,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if($('position-history').open)void loadPositionHistory();
     if($('portfolio-activity').open)void loadPortfolioActivity();
     $('total-value').textContent=dollars(data?.total_value);
+    $('portfolio-loaded').textContent='Получено: '+date(Date.now())+' · для новой оценки обнови портфель.';
     const rows=items(data).filter(x=>hasSymbol(x.symbol));
     const noPrice=rows.some(x=>x.price==null),stale=rows.some(x=>x.stale);
     $('portfolio-note').textContent=noPrice?'Для части позиций нет цены.':stale?'Часть цен устарела.':'';
@@ -288,7 +292,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const f=$('position-form');
         f.elements.symbol.value=p.symbol;f.elements.quantity.value=String(p.quantity);f.elements.average_cost.value=String(p.average_cost);f.elements.quantity.focus();
       }),button('Удалить запись',()=>mutate(
-        ()=>request('/portfolio/'+p.symbol,{method:'DELETE'}),showPortfolio,'Запись удалена.')));
+        ()=>request('/portfolio/'+p.symbol,{method:'DELETE'}),showPortfolio,'Запись удалена.','Сохраняем…','portfolio')));
       li.append(acts);box.append(li);
     }
     controls(locked);
@@ -382,9 +386,9 @@ window.addEventListener('DOMContentLoaded', () => {
         const [market,watch,health]=await Promise.allSettled([request('/market'),request('/watchlist'),request('/status')]);
         if(!latest())return;
         const state=health.status==='fulfilled'?health.value:null;
-        const states={not_started:'Воркер ещё не запущен.',running:'Воркер работает.',no_recent_completed_cycle:'Нет недавнего завершённого цикла.'};
+        const states={not_started:'Сбор котировок ещё не запущен.',running:'Источник цен проверяется регулярно.',no_recent_completed_cycle:'Давно не было успешной проверки источника.'};
         $('market-health').textContent=state
-          ? (states[state.worker_state]||'Состояние неизвестно.')+' Свежие котировки: '+state.fresh_assets+' из '+state.total_assets+'.'+(state.last_cycle_at?' Последний цикл: '+date(state.last_cycle_at)+'.':'')
+          ? (states[state.worker_state]||'Состояние неизвестно.')+' Свежие котировки: '+state.fresh_assets+' из '+state.total_assets+'.'+(state.last_cycle_at?' Последняя проверка: '+date(state.last_cycle_at)+'.':'')
           : 'Состояние источника недоступно.';
         if(market.status==='fulfilled')showMarket(market.value);else placeholder($('market-items'),'Цены недоступны.');
         if(watch.status==='fulfilled')showWatch(watch.value);else placeholder($('watch-items'),'Избранное недоступно.');
@@ -397,7 +401,11 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       if(!quiet&&latest()&&view===target)notice();
     }catch(err){
-      if(latest()&&view===target)notice(err.message,true);
+      if(latest()&&view===target){
+        if(target==='portfolio'&&$('portfolio-loaded').textContent)
+          $('portfolio-note').textContent='Не удалось обновить. Показана предыдущая оценка, она может быть неактуальной.';
+        notice(err.message,true);
+      }
       if(quiet)throw err;
     }
   }
@@ -471,7 +479,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if(importContent===null)return;
     const content=importContent;
     void mutate(()=>request('/portfolio/import?preview=false',{method:'POST',body:{content}}),
-      data=>{resetImport();showPortfolio(data);},'Позиции обновлены.');
+      data=>{resetImport();showPortfolio(data);},'Позиции обновлены.','Сохраняем…','portfolio');
   });
   function downloadCsv(path,filename){
     return mutate(()=>request(path,{csv:true}),blob=>{
@@ -498,7 +506,7 @@ window.addEventListener('DOMContentLoaded', () => {
       ? 'Результат: '+report.realized_usd+' USD' : null;
     ctx.fillStyle='#f5f1e6';ctx.fillRect(0,0,960,540);
     ctx.fillStyle='#10110d';ctx.fillRect(0,0,960,85);
-    ctx.fillStyle='#caff00';ctx.font='bold 30px sans-serif';ctx.fillText('B2W / ПОЛЕВАЯ СВОДКА',52,54);
+    ctx.fillStyle='#caff00';ctx.font='bold 30px sans-serif';ctx.fillText('B2W / ЖУРНАЛ',52,54);
     ctx.fillStyle='#10110d';ctx.font='bold 49px Georgia';ctx.fillText('Журнал операций',52,178);
     ctx.font='26px sans-serif';ctx.fillText(report.start+' — '+report.end+' UTC',54,225);
     ctx.fillStyle='#77705b';ctx.fillRect(52,259,856,2);
@@ -569,6 +577,8 @@ window.addEventListener('DOMContentLoaded', () => {
     $('alert-form').elements.namedItem('threshold').focus();
   });
   $('refresh').addEventListener('click',()=>void load('market'));
+  $('refresh-alerts').addEventListener('click',()=>void load('alerts'));
+  $('refresh-portfolio').addEventListener('click',()=>void load('portfolio'));
   $('session-logout').addEventListener('click',async()=>{
     if(locked||!accessToken)return;
     locked=true;controls(true);const g=generation;
@@ -604,7 +614,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if(!hasSymbol(symbol))return;
       void mutate(()=>request('/portfolio/'+symbol,{method:'PUT',body:{quantity,average_cost}}),data=>{
         showPortfolio(data);$('position-form').reset();
-      },'Запись сохранена.');
+      },'Запись сохранена.','Сохраняем…','portfolio');
     }catch(err){notice(err.message,true);}
   });
   window.addEventListener('pagehide',()=>{active.abort();clearTimeout(expiryTimer);accessToken=null;});
