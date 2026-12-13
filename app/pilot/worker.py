@@ -32,7 +32,9 @@ class PilotStore(Protocol):
 
     def claim_delivery(self, now: int, allowed_user_ids: frozenset[int]) -> dict | None: ...
 
-    def finish_delivery(self, id: int, status: Literal["sent", "failed"], now: int) -> None: ...
+    def finish_delivery(self, id: int, status: Literal["sent", "failed", "unknown"], now: int) -> None: ...
+
+    def defer_delivery(self, item_id: int, retry_after: int, now: int) -> None: ...
 
     def reap_uncertain(self, now: int) -> object: ...
 
@@ -168,8 +170,8 @@ def _message(item: dict) -> str:
 
 def _send(
     http: httpx.Client, token: str, chat_id: int, text: str, alert_url: str | None = None
-) -> Literal["sent", "failed"] | None:
-    """None means delivery is ambiguous; leave the claim for the store's reaper."""
+) -> Literal["sent", "failed", "rejected"] | int | None:
+    """Return an explicit 429 delay only for a confirmed Telegram rejection."""
     body = {"chat_id": chat_id, "text": text}
     if alert_url:
         body["reply_markup"] = {"inline_keyboard": [[{"text": "Открыть алерт", "url": alert_url}]]}
@@ -181,9 +183,21 @@ def _send(
             headers={"Accept-Encoding": "identity"},
             follow_redirects=False,
         ) as response:
+            if response.status_code == 429:
+                limited = json.loads(_read_feed(response))
+                parameters = limited.get("parameters") if isinstance(limited, dict) else None
+                delay = parameters.get("retry_after") if isinstance(parameters, dict) else None
+                if (
+                    isinstance(limited, dict)
+                    and limited.get("ok") is False
+                    and type(delay) is int
+                    and 1 <= delay <= 86400
+                ):
+                    return delay
+                return None
             if 400 <= response.status_code < 500 and response.status_code != 408:
                 LOG.warning("Pilot Telegram rejected send with HTTP %d", response.status_code)
-                return "failed"
+                return "rejected" if response.status_code in (400, 403) else "failed"
             if not response.is_success:
                 LOG.warning(
                     "Pilot Telegram send outcome is unknown (HTTP %d)", response.status_code
@@ -231,7 +245,14 @@ def _deliver_next(
     status = _send(http, config.token, chat_id, text, alert_url)
     if status is None:
         # The recipient may already have received it. Do not retry an uncertain attempt.
+        store.finish_delivery(item["id"], "unknown", clock())
         return False
+    if isinstance(status, int):
+        store.defer_delivery(item["id"], status, clock())
+        return False
+    if status == "rejected":
+        store.finish_delivery(item["id"], "failed", clock())
+        return True
     store.finish_delivery(item["id"], status, clock())
     return status == "sent"
 
