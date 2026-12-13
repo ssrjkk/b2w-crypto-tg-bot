@@ -4,6 +4,37 @@ Use the dedicated pilot only. The legacy app, Nginx config, Celery, trading
 and payment modules are not part of this deployment. Do not direct the pilot
 hostname to the legacy API.
 
+## Isolated container (optional, local verification first)
+
+Use `Dockerfile.pilot`, not the legacy root Dockerfile or Compose stack.
+The image runs as UID/GID 10001 and includes only the pilot modules, Mini App
+and its local brand assets. Runtime dependencies are selected from
+`requirements.txt`. It does not include the legacy payment or trading API.
+
+```bash
+docker build -f Dockerfile.pilot -t b2w-pilot:local .
+docker run --rm -p 127.0.0.1:8000:8000 b2w-pilot:local
+```
+
+Without configuration, only the public shell and liveness are available;
+readiness and authenticated API endpoints return 503. For a configured pilot,
+provide separate private environment files for API, worker and bot, and mount
+the same writable persistent directory at `/app/data` for API and worker.
+The directory must be writable by UID 10001; keep the host port bound to
+loopback and terminate HTTPS at the reverse proxy. Use the same image with
+`python -m app.pilot.worker` and `python -m app.pilot.bot` as separate
+commands; do not mount the database into the bot container.
+
+The API sends no-store for private responses and the Mini App has a CSP
+restricting scripts to the same origin and the Telegram SDK. Inline styles
+remain permitted for the existing layout and Telegram theme handling.
+At the HTTPS ingress, configure HSTS and a bounded request-body size (for
+example 32 KiB), plus rate limiting specifically for POST /api/pilot/session.
+Do not use a blanket X-Frame-Options DENY header for the Mini App: Telegram Web
+must be able to embed it. Confirm actual Telegram Web and native-client
+behavior before opening the pilot. Dependency ranges and the base image tag
+are not a reproducible lock; a pinned, audited build remains a release gate.
+
 ## Configure
 
 Provide settings through the process supervisor or a private secret
