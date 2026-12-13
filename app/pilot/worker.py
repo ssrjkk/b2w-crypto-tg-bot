@@ -185,7 +185,9 @@ def _send(
                 LOG.warning("Pilot Telegram rejected send with HTTP %d", response.status_code)
                 return "failed"
             if not response.is_success:
-                LOG.warning("Pilot Telegram send outcome is unknown (HTTP %d)", response.status_code)
+                LOG.warning(
+                    "Pilot Telegram send outcome is unknown (HTTP %d)", response.status_code
+                )
                 return None
             raw = _read_feed(response)
         body = json.loads(raw)
