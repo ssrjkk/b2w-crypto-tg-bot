@@ -189,6 +189,10 @@ class Store:
             ).fetchone()
         return int(row["user_id"]) if row else None
 
+    def revoke_session(self, digest: str, user_id: int) -> None:
+        with self._connection(True) as con:
+            con.execute("DELETE FROM sessions WHERE digest=? AND user_id=?", (digest, user_id))
+
     def market_status(self, now: int) -> dict:
         """Participant-safe health summary; no account or delivery queue data."""
         with self._connection() as con:
