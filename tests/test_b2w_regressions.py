@@ -11,8 +11,9 @@ from urllib.parse import urlencode
 import pytest
 from fastapi.testclient import TestClient
 
+from app.pilot import bot, worker
 from app.pilot.ledger import MissingOperation
-from app.pilot.server import Config, PilotBodyLimit, create_app, telegram_user
+from app.pilot.server import Config, PilotBodyLimit, config_from_env, create_app, telegram_user
 from app.pilot.store import MissingAlert, Store, bounded_decimal, number_text
 
 
@@ -221,3 +222,66 @@ def test_body_limit_stops_receiving_chunks_at_boundary():
         assert outgoing[-1]["type"] == "http.response.body"
 
     asyncio.run(exercise())
+
+
+@pytest.fixture
+def pilot_env(monkeypatch, tmp_path):
+    env = {
+        "B2W_PILOT_ENABLED": " true ",
+        "B2W_PILOT_DELIVERY_ENABLED": "1",
+        "B2W_PILOT_DB": str(tmp_path / "pilot.sqlite3"),
+        "B2W_PILOT_BOT_TOKEN": " 999999:offline-fixture ",
+        "B2W_PILOT_SESSION_SECRET": "offline-session-secret-not-for-live-use",
+        "B2W_PILOT_TELEGRAM_IDS": "101, 202, 101",
+        "B2W_PILOT_MINI_APP_URL": "https://example.test/mini-app/",
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return env
+
+
+def test_pilot_processes_agree_on_valid_configuration(pilot_env):
+    api = config_from_env()
+    sender = worker.read_config(pilot_env)
+    commands = bot.read_settings(pilot_env)
+    assert api.ready()
+    assert api.database == sender.db_path
+    assert api.allowlist == sender.allowed_chat_ids == commands.allowlist == frozenset({101, 202})
+    assert api.bot_token == sender.token == commands.token == "999999:offline-fixture"
+
+
+@pytest.mark.parametrize(
+    "raw", ["101,,202", "101,", "+101", "1_01", "١٠١", ",".join(["101"] * 51)]
+)
+def test_all_processes_reject_malformed_allowlist(pilot_env, monkeypatch, raw):
+    monkeypatch.setenv("B2W_PILOT_TELEGRAM_IDS", raw)
+    env = dict(pilot_env, B2W_PILOT_TELEGRAM_IDS=raw)
+    assert not config_from_env().ready()
+    with pytest.raises(ValueError, match="TELEGRAM_IDS"):
+        worker.read_config(env)
+    with pytest.raises(ValueError, match="TELEGRAM_IDS"):
+        bot.read_settings(env)
+
+
+def test_invalid_token_and_missing_db_do_not_enable_api(pilot_env, monkeypatch):
+    monkeypatch.setenv("B2W_PILOT_BOT_TOKEN", "bad/token")
+    assert not config_from_env().ready()
+    env = dict(pilot_env, B2W_PILOT_BOT_TOKEN="bad/token")
+    with pytest.raises(ValueError, match="BOT_TOKEN"):
+        worker.read_config(env)
+    with pytest.raises(ValueError, match="BOT_TOKEN"):
+        bot.read_settings(env)
+    monkeypatch.setenv("B2W_PILOT_BOT_TOKEN", pilot_env["B2W_PILOT_BOT_TOKEN"])
+    monkeypatch.delenv("B2W_PILOT_DB")
+    assert not config_from_env().ready()
+
+
+@pytest.mark.parametrize("extra", [{"a": "one\nuser=two"}, {"a\nb": "value"}, {"a=b": "value"}])
+def test_signed_launch_rejects_ambiguous_field_boundaries(extra):
+    token = "999999:offline-fixture"
+    now = 1800000000
+    fields = {"auth_date": str(now), "user": json.dumps({"id": 101}), **extra}
+    payload = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    signing_key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    fields["hash"] = hmac.digest(signing_key, payload.encode(), "sha256").hex()
+    assert telegram_user(urlencode(fields), token, now) is None
