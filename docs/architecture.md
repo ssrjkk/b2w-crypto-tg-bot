@@ -2,7 +2,7 @@
 
 | Surface | Entry point | Operational status |
 | --- | --- | --- |
-| Public demo | [Pages](index.html), `docs/assets/` | Static demonstration; no account or investment activity. |
+| Public demo | [Pages](index.html), `docs/assets/` | Static market desk with user-initiated public quote requests and local favorites; educational demos are separate. No account or investment activity. |
 | Closed Telegram pilot | `app.pilot.server:app`, `app.pilot.worker` | Isolated watchlist, price alerts and manual portfolio. Requires a dedicated Telegram bot and explicit configuration before going live. |
 | Historical experiments | `app.api.main:app` and legacy bot/tasks | Local development only. Trading, wallets, payments, airdrops, Celery and the legacy WebSocket are not deployed with the pilot. |
 
