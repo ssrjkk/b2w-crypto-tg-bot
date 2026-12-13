@@ -2,6 +2,14 @@
 window.addEventListener('DOMContentLoaded', () => {
   const base='/api/pilot';
   const tg=window.Telegram?.WebApp;
+  const systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(){
+    const scheme=tg?.colorScheme;
+    document.documentElement.dataset.theme=scheme==='dark'||(scheme!=='light'&&systemTheme.matches)?'dark':'light';
+  }
+  applyTheme();
+  systemTheme.addEventListener('change',applyTheme);
+  try{tg?.onEvent?.('themeChanged',applyTheme);}catch{}
   const $=id=>document.getElementById(id);
   const views=['market','alerts','portfolio'];
   const entry=new URLSearchParams(location.search).get('view');
