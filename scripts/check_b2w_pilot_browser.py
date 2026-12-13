@@ -243,7 +243,7 @@ try:
             export_route = "**/api/pilot/operations.csv?days=30"
             page.route(export_route, lambda route: route.abort())
             page.get_by_role("button", name="Скачать операции CSV").click()
-            expect(page.locator("#notice")).to_contain_text("Нет связи с сервисом.")
+            expect(page.locator("#notice")).to_contain_text("Нет связи с сервисом или истекло время ожидания.")
             expect(page.locator("#operation-summary")).to_contain_text("19.00 USD")
             page.unroute(export_route)
             with page.expect_download() as retried:
