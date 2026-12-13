@@ -288,3 +288,27 @@ body { background:var(--paper); }
 
 .market-desk .market-asset-link { border:0; background:none; padding:0; color:inherit; font-weight:750; text-decoration:underline; text-decoration-color:#a3b66a; text-underline-offset:.22em; cursor:pointer; min-height:28px; }
 .market-desk .market-asset-link:hover { color:var(--lime); }
+
+/* Product-first copy and section-specific collage placements. */
+.hero h1 { font-size:clamp(2.45rem,4.8vw,4.7rem); letter-spacing:-.055em; }
+.hero .lead { max-width:52ch; }
+.hero-disclosure { max-width:56ch; margin-top:.7rem; }
+.object-cutout { display:inline-block; vertical-align:middle; width:clamp(42px,7vw,70px); height:auto; margin-left:.25rem; filter:drop-shadow(2px 3px 0 #88876d38); }
+.converter h3 { display:flex; align-items:center; gap:.7rem; }
+.converter-cutout { width:76px; margin-left:auto; }
+.allocation-panel .editorial-cutout { width:min(100%,220px); margin-top:.6rem; }
+.alert-guide { display:grid; grid-template-columns:minmax(0,180px) minmax(0,1fr); gap:1.1rem; align-items:center; margin:1rem 0; }
+.alert-guide .editorial-cutout { transform:rotate(-2deg); }
+.workspace-art,.wallet-network { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:.8rem; padding-bottom:.8rem; border-bottom:1px solid var(--line); margin-bottom:.8rem; }
+.wallet-network { border-color:#565b4d; }
+.wallet-network .editorial-cutout { margin:0; width:100%; }
+.workspace-art .editorial-cutout { margin:0; width:100%; }
+.workspace-backup .section-head,.wallet-lab .section-head { align-content:start; }
+@media(max-width:720px) {
+ .hero h1 { font-size:clamp(2.35rem,9vw,3.7rem); }
+ .alert-guide { grid-template-columns:minmax(0,120px) minmax(0,1fr); gap:.7rem; }
+ .object-cutout { width:48px; }
+ .workspace-art,.wallet-network { grid-template-columns:minmax(0,1fr); }
+ .workspace-art .editorial-cutout,.wallet-network .editorial-cutout { width:min(100%,280px); }
+}
+@media(max-width:380px) { .alert-guide { grid-template-columns:1fr; } .alert-guide .editorial-cutout { width:190px; max-width:100%; } }
