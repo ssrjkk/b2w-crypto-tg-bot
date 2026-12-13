@@ -3,6 +3,7 @@
 import asyncio
 import hmac
 import json
+import sqlite3
 import tomllib
 from decimal import Decimal
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.pilot import bot, worker
+from app.pilot.backup import copy_database
 from app.pilot.ledger import MissingOperation
 from app.pilot.server import Config, PilotBodyLimit, config_from_env, create_app, telegram_user
 from app.pilot.store import MissingAlert, Store, bounded_decimal, number_text
@@ -285,3 +287,57 @@ def test_signed_launch_rejects_ambiguous_field_boundaries(extra):
     signing_key = hmac.digest(b"WebAppData", token.encode(), "sha256")
     fields["hash"] = hmac.digest(signing_key, payload.encode(), "sha256").hex()
     assert telegram_user(urlencode(fields), token, now) is None
+
+
+def test_clock_rollback_recovers_quotes_without_false_crossing(tmp_path):
+    now = 1800000000
+    store = Store(tmp_path / "pilot.sqlite3")
+    store.ingest_quote("BTC", Decimal("90"), now + 600, now + 600)
+    alert = store.create_alert(101, "BTC", "above", Decimal("100"), now + 600)
+    assert store.ingest_quote("BTC", Decimal("110"), now, now) == 0
+    assert store.market(now)[0]["price"] == "110"
+    assert store.price_history("BTC", now + 600) == [{"observed_at": now, "price": "110"}]
+    assert store.alert_events(101, alert["id"]) == []
+    store.ingest_quote("BTC", Decimal("90"), now + 1, now + 1)
+    assert store.ingest_quote("BTC", Decimal("110"), now + 2, now + 2) == 1
+
+
+def test_restore_waiting_alert_requires_new_baseline(tmp_path):
+    now = 1800000000
+    source = tmp_path / "source.db"
+    restored = tmp_path / "restored.db"
+    store = Store(source)
+    store.ingest_quote("BTC", Decimal("90"), now, now)
+    alert = store.create_alert(101, "BTC", "above", Decimal("100"), now)
+    copy_database(source, restored, restore=True)
+    recovered = Store(restored)
+    assert recovered.ingest_quote("BTC", Decimal("110"), now + 1, now + 1) == 0
+    assert recovered.alert_events(101, alert["id"]) == []
+    recovered.ingest_quote("BTC", Decimal("90"), now + 2, now + 2)
+    assert recovered.ingest_quote("BTC", Decimal("110"), now + 3, now + 3) == 1
+    assert store.ingest_quote("BTC", Decimal("110"), now + 1, now + 1) == 1
+
+
+def test_backup_rejects_orphaned_delivery(tmp_path):
+    source = tmp_path / "source.db"
+    target = tmp_path / "backup.db"
+    Store(source)
+    with sqlite3.connect(source) as con:
+        con.execute(
+            "INSERT INTO deliveries (alert_id,price,observed_at) VALUES (?,?,?)",
+            (999, "100", 1800000000),
+        )
+    with pytest.raises(ValueError, match="foreign key"):
+        copy_database(source, target)
+    assert not target.exists()
+
+
+def test_clock_rollback_reaps_future_delivery_claim(tmp_path):
+    now = 1800000000
+    store = Store(tmp_path / "pilot.sqlite3")
+    store.ingest_quote("BTC", Decimal("90"), now + 10, now + 10)
+    alert = store.create_alert(101, "BTC", "above", Decimal("100"), now + 10)
+    assert store.ingest_quote("BTC", Decimal("110"), now + 11, now + 11) == 1
+    assert store.claim_delivery(now + 11, frozenset({101})) is not None
+    store.reap_uncertain(now)
+    assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
