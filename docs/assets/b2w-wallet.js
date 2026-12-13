@@ -1,0 +1,77 @@
+/* B2W Web3 lab: read-only injected EIP-1193 wallet on Base Sepolia. */
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const chain='0x14a34';
+  let provider=null,account=null,epoch=0,connected=false;
+  const address=v=>typeof v==='string'&&/^0x[0-9a-fA-F]{40}$/.test(v);
+  const quantity=v=>typeof v==='string'&&/^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/.test(v);
+  function eth(v){
+    const digits=BigInt(v).toString().padStart(19,'0');
+    const decimals=digits.slice(-18).replace(/0+$/,'');
+    return digits.slice(0,-18)+(decimals?'.'+decimals:'')+' ETH (testnet)';
+  }
+  function clear(message){
+    ++epoch;connected=false;account=null;
+    $('wallet-address').textContent='—';$('wallet-balance').textContent='—';
+    $('wallet-status').textContent=message;
+    $('wallet-connect').disabled=false;$('wallet-refresh').disabled=true;$('wallet-disconnect').disabled=true;
+  }
+  function changed(){
+    if(connected||$('wallet-connect').disabled)clear('Кошелёк или сеть изменились. Подключись заново для проверки.');
+  }
+  function bind(next){
+    if(provider===next)return;
+    if(provider&&typeof provider.removeListener==='function'){
+      for(const event of ['accountsChanged','chainChanged','disconnect'])provider.removeListener(event,changed);
+    }
+    provider=next;
+    if(typeof provider.on==='function'){
+      for(const event of ['accountsChanged','chainChanged','disconnect'])provider.on(event,changed);
+    }
+  }
+  async function readBalance(requestAccounts){
+    const ticket=++epoch;
+    $('wallet-connect').disabled=true;$('wallet-refresh').disabled=true;
+    $('wallet-disconnect').disabled=false;
+    $('wallet-balance').textContent='—';$('wallet-status').textContent='Проверяем сеть и баланс…';
+    try{
+      const p=provider;
+      if(!p||typeof p.request!=='function')throw Error('provider');
+      const firstChain=await p.request({method:'eth_chainId'});
+      if(ticket!==epoch)return;
+      if(firstChain!==chain){clear('Выбери Base Sepolia (84532) в кошельке вручную. Основная сеть не поддерживается.');return;}
+      const list=await p.request({method:requestAccounts?'eth_requestAccounts':'eth_accounts'});
+      if(ticket!==epoch)return;
+      if(!Array.isArray(list)||!address(list[0])){clear('Адрес недоступен. Подключи аккаунт в кошельке.');return;}
+      const selected=list[0];
+      if(!requestAccounts&&selected.toLowerCase()!==account?.toLowerCase()){clear('Аккаунт изменился. Подключись заново.');return;}
+      const actualChain=await p.request({method:'eth_chainId'});
+      if(ticket!==epoch)return;
+      if(actualChain!==chain){clear('Сеть изменилась. Выбери Base Sepolia.');return;}
+      const balance=await p.request({method:'eth_getBalance',params:[selected,'latest']});
+      if(ticket!==epoch)return;
+      const [finalChain,finalAccounts]=await Promise.all([p.request({method:'eth_chainId'}),p.request({method:'eth_accounts'})]);
+      if(ticket!==epoch)return;
+      if(finalChain!==chain||!Array.isArray(finalAccounts)||!address(finalAccounts[0])||finalAccounts[0].toLowerCase()!==selected.toLowerCase()){
+        clear('Сеть или аккаунт изменились во время запроса.');return;
+      }
+      if(!quantity(balance))throw Error('balance');
+      account=selected;connected=true;
+      $('wallet-address').textContent=account;$('wallet-balance').textContent=eth(balance);
+      $('wallet-status').textContent='Base Sepolia · 84532 · прочитано в '+new Date().toLocaleTimeString('ru-RU')+'.';
+      $('wallet-refresh').disabled=false;
+    }catch(error){
+      if(ticket!==epoch)return;
+      clear(error?.code===4001?'Подключение отклонено пользователем.':'Не удалось прочитать кошелёк. Проверь расширение и сеть.');
+    }
+  }
+  $('wallet-connect').disabled=false;
+  $('wallet-connect').addEventListener('click',()=>{
+    const next=window.ethereum;
+    if(!next||typeof next.request!=='function'){clear('Совместимое браузерное расширение кошелька не найдено.');return;}
+    try{bind(next);void readBalance(true);}catch{clear('Не удалось подключить провайдер кошелька.');}
+  });
+  $('wallet-refresh').addEventListener('click',()=>{if(connected)void readBalance(false);});
+  $('wallet-disconnect').addEventListener('click',()=>clear('Локальное подключение сброшено. Разрешение можно отозвать в самом кошельке.'));
+})();
