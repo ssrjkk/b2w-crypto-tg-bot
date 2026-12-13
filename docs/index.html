@@ -35,7 +35,7 @@
 <header class="masthead" id="top">
   <div class="frame">
     <a href="#top" aria-label="B2W Crypto, в начало"><img class="b2w-mark" src="assets/b2w-mark.webp" width="104" height="44" alt="B2W"></a>
-    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#demo">Алерты</a><a href="#how">Как работает</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
+    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#local-alerts">Алерты</a><a href="#how">Как работает</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
   </div>
 </header>
 <main class="frame" id="main" tabindex="-1">
@@ -87,8 +87,21 @@
     <div class="actions"><button id="local-clear" class="portfolio-remove" type="button" disabled>Очистить портфель</button><a class="text-link" href="#market">К котировкам ↑</a></div>
     <p id="local-portfolio-status" role="status" class="note"></p><p class="note">Записи хранятся в локальном хранилище браузера, не синхронизируются с Telegram и не являются балансом кошелька. Не вводи секреты; на общем устройстве очищай записи.</p>
   </section>
+  <section class="local-portfolio local-alerts" id="local-alerts" aria-labelledby="local-alert-title">
+    <div class="section-head"><p class="kicker">03 / Watch your level</p><h2 id="local-alert-title">Личные ценовые сигналы.</h2><p class="lead">Создай правило и обновляй рынок: B2W отметит пересечение порога между двумя свежими наблюдениями.</p></div>
+    <form id="local-alert-form" class="portfolio-form">
+      <label>Актив сигнала<select id="local-alert-asset" disabled></select></label>
+      <label>Направление<select id="local-alert-direction" disabled><option value="above">Вверх</option><option value="below">Вниз</option></select></label>
+      <label>Уровень, USD<input id="local-alert-threshold" inputmode="decimal" maxlength="19" placeholder="100" required disabled></label>
+      <button id="local-alert-add" type="submit" class="button primary" disabled>Создать правило</button>
+    </form>
+    <p id="local-alert-status" class="note" role="status"></p>
+    <p class="note">До 20 локальных правил. Первое наблюдение задаёт исходный уровень; пропущенные или устаревшие цены не вызывают сигнал. Работает только в открытой вкладке при ручном обновлении рынка. Без фонового мониторинга, push и Telegram-доставки.</p>
+    <div class="market-table-wrap" tabindex="0" role="region" aria-label="Локальные сигналы"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Условие</th><th scope="col">Статус</th><th scope="col">Событие</th><th scope="col">Действия</th></tr></thead><tbody id="local-alert-rows"><tr><td colspan="5">Для сигналов нужен JavaScript.</td></tr></tbody></table></div>
+    <div class="actions"><a class="text-link" href="#market">Обновить рынок ↑</a><a class="text-link" href="#pilot">О Telegram-алертах ↓</a></div>
+  </section>
   <section class="demo-section" aria-labelledby="demo-heading">
-    <div class="section-head"><p class="kicker">03 / Signal laboratory</p><h2 id="demo-heading">Не смотри на рынок. Смотри на свой уровень.</h2><p class="lead">Проверь логику ценового алерта на учебном графике. Эта симуляция не зависит от рыночных котировок и не отправляет сообщения.</p></div>
+    <div class="section-head"><p class="kicker">04 / Signal laboratory</p><h2 id="demo-heading">Не смотри на рынок. Смотри на свой уровень.</h2><p class="lead">Проверь логику ценового алерта на учебном графике. Эта симуляция не зависит от рыночных котировок и не отправляет сообщения.</p></div>
     <article class="fieldnote" id="demo" aria-labelledby="signal-title">
       <p class="kicker">Демо / учебные данные</p>
       <h2 id="signal-title">Bitcoin / USD</h2>
@@ -110,11 +123,11 @@
     </article>
   </section>
   <section class="steps" id="how" aria-labelledby="steps-title">
-    <div class="section-head"><p class="kicker">04 / Как работает</p><h2 id="steps-title">От порога до сообщения</h2></div>
+    <div class="section-head"><p class="kicker">05 / Как работает</p><h2 id="steps-title">От порога до сообщения</h2></div>
     <ol><li><strong>Выбери уровень</strong><p>Укажи актив и условие: выше или ниже цены.</p></li><li><strong>Получи сигнал</strong><p>В сообщении видны цена, источник и время.</p></li><li><strong>Открой историю</strong><p>Посмотри, что сработало и был ли доставлен сигнал.</p></li></ol>
   </section>
   <section id="features" class="portfolio" aria-labelledby="portfolio-title">
-    <div class="section-head"><p class="kicker">05 / Учебный портфель</p><h2 id="portfolio-title">Свои цифры отдельно от шума</h2><p class="note">Пример распределения, не рекомендации и не баланс кошелька.</p></div>
+    <div class="section-head"><p class="kicker">06 / Учебный портфель</p><h2 id="portfolio-title">Свои цифры отдельно от шума</h2><p class="note">Пример распределения, не рекомендации и не баланс кошелька.</p></div>
     <div class="portfolio-card">
       <fieldset><legend>Профиль распределения</legend><label><input type="radio" disabled name="mix" value="70"> Больше BTC</label><label><input type="radio" disabled name="mix" value="55" checked> 55 / 45</label><label><input type="radio" disabled name="mix" value="35"> Больше ETH</label></fieldset>
       <div class="mix-bar" aria-hidden="true"><i id="mix-btc"></i><i></i></div>
@@ -125,7 +138,7 @@
   <section class="pilot-preview" id="pilot" aria-labelledby="pilot-title">
     <div>
       <div class="section-head">
-        <p class="kicker">06 / Внутри B2W</p>
+        <p class="kicker">07 / Внутри B2W</p>
         <h2 id="pilot-title">Меньше шума. Больше контекста.</h2>
         <p class="lead">Четыре сценария закрытого Telegram-пилота — от наблюдения за ценой до собственного журнала операций.</p>
       </div>
@@ -143,7 +156,7 @@
     </figure>
   </section>
   <section class="boundary" aria-labelledby="boundary-title">
-    <p class="kicker">07 / Границы продукта</p>
+    <p class="kicker">08 / Границы продукта</p>
     <h2 id="boundary-title">Не биржа. Не кошелёк.</h2>
     <p>B2W помогает наблюдать за рынком и вести ручные записи. Публичный сайт показывает рыночные данные по запросу и хранит ручные позиции только в браузере; уведомления не отправляются. Закрытый пилот не исполняет сделки и не принимает средства.</p>
     <div class="actions"><a class="button primary" href="https://t.me/b2wshitpost">Читать B2W ↗</a><a class="text-link" href="https://github.com/ssrjkk/b2w-crypto-tg-bot/blob/main/docs/release-checklist.md">Статус пилота ↗</a></div>
