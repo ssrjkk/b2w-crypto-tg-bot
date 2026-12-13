@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import io
@@ -35,6 +36,7 @@ Operation = Literal["pause", "resume", "rearm"]
 _SESSION_TTL = 1800
 _INIT_MAX_AGE = 300
 _MAX_BODY_BYTES = 32768
+_MAX_BODY_SECONDS = 10
 _MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
 _ASSET_ROOT = Path(__file__).resolve().parents[2] / "docs" / "assets"
 _ASSETS = {
@@ -615,10 +617,23 @@ def delete_position(symbol: Symbol, request: Request, uid: int = Depends(own_use
 
 
 class PilotBodyLimit:
-    """Bound actual body bytes, including chunked requests without Content-Length."""
+    """Bound actual body bytes and total upload time before dispatch."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
+
+    @staticmethod
+    async def _reject(scope: Scope, receive: Receive, send: Send, status: int, detail: str):
+        response = JSONResponse(
+            {"detail": detail},
+            status_code=status,
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+        await response(scope, receive, send)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith("/api/pilot/"):
@@ -626,26 +641,26 @@ class PilotBodyLimit:
             return
 
         body = bytearray()
-        while True:
-            event = await receive()
-            if event["type"] == "http.disconnect":
-                return
-            chunk = event.get("body", b"")
-            if len(body) + len(chunk) > _MAX_BODY_BYTES:
-                response = JSONResponse(
-                    {"detail": "Request body too large"},
-                    status_code=413,
-                    headers={
-                        "Cache-Control": "no-store",
-                        "X-Content-Type-Options": "nosniff",
-                        "Referrer-Policy": "no-referrer",
-                    },
-                )
-                await response(scope, receive, send)
-                return
-            body.extend(chunk)
-            if not event.get("more_body", False):
-                break
+        oversized = False
+        try:
+            async with asyncio.timeout(_MAX_BODY_SECONDS):
+                while True:
+                    event = await receive()
+                    if event["type"] == "http.disconnect":
+                        return
+                    chunk = event.get("body", b"")
+                    if len(body) + len(chunk) > _MAX_BODY_BYTES:
+                        oversized = True
+                        break
+                    body.extend(chunk)
+                    if not event.get("more_body", False):
+                        break
+        except TimeoutError:
+            await self._reject(scope, receive, send, 408, "Request body timeout")
+            return
+        if oversized:
+            await self._reject(scope, receive, send, 413, "Request body too large")
+            return
 
         async def replay():
             nonlocal body
