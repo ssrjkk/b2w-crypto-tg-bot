@@ -38,7 +38,7 @@ jobs:
       - name: Lint
         run: python -m flake8 app tests --count --max-complexity=10 --max-line-length=120 --statistics
       - name: Check formatting
-        run: python -m black --check app tests
+        run: python -m black --check --diff app tests
       - name: Test without inherited credentials or external connections
         run: >-
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" LANG=C.UTF-8
