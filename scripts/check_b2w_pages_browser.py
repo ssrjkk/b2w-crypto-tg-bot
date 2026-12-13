@@ -312,6 +312,29 @@ def check(browser, url, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not requested_external, requested_external
     assert not page_errors, page_errors
+
+    # An existing legacy profile must migrate on the first new-version load.
+    page.evaluate("""() => {
+        localStorage.removeItem('b2w-workspace-v1');
+        localStorage.setItem('b2w-market-favorites-v1', JSON.stringify(['ethereum']));
+        localStorage.setItem('b2w-local-portfolio-v1', JSON.stringify([{id:'ethereum',quantity:'2',cost:'50'}]));
+        localStorage.setItem('b2w-local-alerts-v1', JSON.stringify([{id:'123-456',asset:'ethereum',direction:'below',threshold:'40',hit:null}]));
+    }""")
+    page.reload()
+    expect(page.get_by_role("button", name="ETH в избранном")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("ETH")
+    expect(page.locator("#local-alert-rows")).to_contain_text("ETH")
+    assert page.evaluate("""() => ['b2w-market-favorites-v1','b2w-local-portfolio-v1','b2w-local-alerts-v1']
+        .every(key=>localStorage.getItem(key)===null)""")
+    other = context.new_page()
+    other.goto(url)
+    expect(other.get_by_role("button", name="ETH в избранном")).to_have_attribute("aria-pressed", "true")
+    other.get_by_role("button", name="ETH в избранном").click()
+    expect(page.get_by_role("button", name="ETH в избранном")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("ETH")
+    other.close()
+    assert not requested_external, requested_external
+    assert not page_errors, page_errors
     context.close()
 
 
