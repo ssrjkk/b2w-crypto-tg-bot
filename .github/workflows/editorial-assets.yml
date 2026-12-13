@@ -1,0 +1,28 @@
+name: Editorial asset import
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/editorial-assets.yml'
+      - 'scripts/build_b2w_editorial.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install image processor
+        run: python -m pip install Pillow==12.2.0
+      - name: Verify and prepare public archive imagery
+        run: python scripts/build_b2w_editorial.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: editorial-collages
+          path: docs/assets/editorial/*.svg
+          retention-days: 7
