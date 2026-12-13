@@ -21,6 +21,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let accessToken=null, expiry=0, expiryTimer=0, generation=0, opening=false, locked=false, view='market';
   const serial={market:0,alerts:0,portfolio:0};
   let editingAlert=null, startAlert=null, historySerial=0, activitySerial=0, operationsSerial=0, operationAttempt=null, shareReport=null, importContent=null;
+  const journalKey='b2w-pilot-pending-operation-v1';
   const active=new AbortController();
   let sessionRequests=new AbortController();
   const tabs=[...document.querySelectorAll('[data-view]')];
@@ -50,7 +51,7 @@ window.addEventListener('DOMContentLoaded', () => {
     for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
     $('market-health').textContent='Проверяем источник цен…';
     $('total-value').textContent='—';$('portfolio-note').textContent='';$('portfolio-loaded').textContent='';
-    operationAttempt=null;resetShare();$('operation-form').reset();$('operations-panel').open=false;
+    operationAttempt=null;$('operation-recovery').hidden=true;$('operation-recovery-note').textContent='';resetShare();$('operation-form').reset();$('operations-panel').open=false;
     $('operation-summary').textContent='';$('operation-days').value='30';
     $('activity-total').textContent='';$('portfolio-activity').open=false;$('activity-days').value='7';
     $('position-history').open=false;resetImport();resetAlertForm();$('position-form').reset();notice();controls(false);
@@ -448,7 +449,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       const ttl=data.expires_in*1000;
       accessToken=data.access_token;expiry=Date.now()+ttl;expiryTimer=setTimeout(()=>endSession(401),Math.min(ttl,2147483647));
-      $('gate').hidden=true;$('pilot').hidden=false;
+      $('gate').hidden=true;$('pilot').hidden=false;restoreOperationAttempt();
       if(Number.isSafeInteger(data.start_alert_id)&&data.start_alert_id>0){startAlert=data.start_alert_id;changeView('alerts');}
       else openEntry();
     }catch(err){
@@ -530,6 +531,46 @@ window.addEventListener('DOMContentLoaded', () => {
     },'image/png');
   });
   const operationForm=$('operation-form');
+  function showOperationRecovery(text){
+    $('operation-recovery').hidden=!operationAttempt;
+    $('operation-recovery-note').textContent=operationAttempt?text:'';
+  }
+  function restoreOperationAttempt(){
+    try{
+      const id=sessionStorage.getItem(journalKey);
+      if(id&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
+        operationAttempt={id,payload:null,checked:false};
+        showOperationRecovery('Есть запись с неподтверждённым сохранением. Сначала проверь её статус.');
+      }
+    }catch{notice('Хранилище вкладки недоступно. Без него нельзя безопасно записывать операции.',true);}
+  }
+  function finishOperationAttempt(){
+    // Only a confirmed commit or an explicit abandonment clears the identifier.
+    sessionStorage.removeItem(journalKey);
+    operationAttempt=null;showOperationRecovery('');
+  }
+  $('operation-check').addEventListener('click',()=>{
+    if(!operationAttempt)return;
+    const id=operationAttempt.id;
+    void mutate(async()=>{
+      try{return await request('/operations/attempt/'+id);}
+      catch(err){if(err.status===404)return null;throw err;}
+    },async data=>{
+      if(data&&Number.isSafeInteger(data.id)){
+        finishOperationAttempt();operationForm.reset();setOperationDate();await loadOperations();
+        notice('Предыдущая запись уже сохранена.');
+      }else{
+        operationAttempt.checked=true;
+        showOperationRecovery('Запись пока не найдена. Повтори именно ту же операцию: прежний ключ предотвратит дубль.');
+      }
+    },'Проверка сохранения завершена.','Проверяем запись…');
+  });
+  $('operation-abandon').addEventListener('click',()=>{
+    if(locked||!operationAttempt)return;
+    if(!window.confirm('Предыдущая запись могла сохраниться. Начать новую операцию? Сначала проверь журнал, чтобы не создать дубль.'))return;
+    try{finishOperationAttempt();operationForm.reset();setOperationDate();}
+    catch{notice('Не удалось очистить ключ попытки. Проверь хранилище вкладки.',true);}
+  });
   function setOperationDate(){
     const utc=new Date().toISOString().slice(0,10);
     operationForm.elements.day.max=utc;
@@ -551,10 +592,25 @@ window.addEventListener('DOMContentLoaded', () => {
       const fields={day:f.day.value,symbol:f.symbol.value,side:f.side.value,quantity:decimal(f.quantity.value),
         price:decimal(f.price.value),fee:decimal(f.fee.value||'0',{zero:true})};
       const payload=JSON.stringify(fields);
-      if(operationAttempt?.payload!==payload)operationAttempt={payload,id:crypto.randomUUID()};
+      if(operationAttempt){
+        if((operationAttempt.payload===null&&!operationAttempt.checked)||
+          (operationAttempt.payload!==null&&operationAttempt.payload!==payload))
+          throw Error('Сначала проверь предыдущую попытку сохранения или явно начни новую запись.');
+        operationAttempt.payload=payload;
+      }else{
+        const id=crypto.randomUUID();
+        // No amounts, addresses, tokens or account identifiers in browser storage.
+        sessionStorage.setItem(journalKey,id);
+        operationAttempt={payload,id,checked:true};
+      }
       const request_id=operationAttempt.id;
-      void mutate(()=>request('/operations',{method:'POST',body:{...fields,request_id}}),async()=>{
-        operationAttempt=null;operationForm.reset();setOperationDate();await loadOperations();
+      showOperationRecovery('Сохранение ещё не подтверждено. При сбое проверь статус или повтори ту же запись.');
+      void mutate(async()=>{
+        const data=await request('/operations',{method:'POST',body:{...fields,request_id}});
+        if(!Number.isSafeInteger(data?.id)||data.id<=0)throw Error('Сохранение не подтверждено. Проверь статус записи.');
+        return data;
+      },async()=>{
+        finishOperationAttempt();operationForm.reset();setOperationDate();await loadOperations();
       },'Операция записана.');
     }catch(err){notice(err.message,true);}
   });
