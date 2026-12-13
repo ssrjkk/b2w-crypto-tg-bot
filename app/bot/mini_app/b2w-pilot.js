@@ -75,10 +75,17 @@ window.addEventListener('DOMContentLoaded', () => {
     if(body!==undefined)headers['Content-Type']='application/json';
     if(!session)headers.Authorization='Bearer '+token;
     let response;
+    const controller=new AbortController();
+    const abort=()=>controller.abort();
+    if(active.signal.aborted)abort();
+    else active.signal.addEventListener('abort',abort,{once:true});
+    const timer=setTimeout(abort,15000);
     try{
-      response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:active.signal});
+      response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
     }catch{
-      throw new RequestError(0,'Нет связи с сервисом. Проверьте подключение и повторите.');
+      throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
+    }finally{
+      clearTimeout(timer);active.signal.removeEventListener('abort',abort);
     }
     if(csv&&response.ok&&response.headers.get('Content-Type')?.startsWith('text/csv')){
       const blob=await response.blob();
@@ -543,6 +550,20 @@ window.addEventListener('DOMContentLoaded', () => {
     $('alert-form').elements.namedItem('threshold').focus();
   });
   $('refresh').addEventListener('click',()=>void load('market'));
+  $('session-logout').addEventListener('click',async()=>{
+    if(locked||!accessToken)return;
+    locked=true;controls(true);const g=generation;
+    try{
+      await request('/session',{method:'DELETE'});
+      if(g!==generation)return;
+      endSession(401);
+      gate('Сессия завершена','Доступ текущей сессии отозван. Другие сессии не затронуты.',true);
+    }catch(err){
+      if(g!==generation)return;
+      endSession(401);
+      gate('Локальная сессия закрыта','Серверный отзыв не подтверждён. Старый токен может действовать до истечения срока.',true);
+    }
+  });
   $('retry').addEventListener('click',()=>void open());
   $('alert-cancel').addEventListener('click',resetAlertForm);
   $('alert-form').addEventListener('submit',event=>{
