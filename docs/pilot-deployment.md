@@ -70,7 +70,7 @@ python -m app.pilot.worker
 python -m app.pilot.bot
 ```
 
-1. Check `GET /health/live` and `GET /health/ready`. No legacy routes should be served. Readiness is closed until the dedicated bot token, allowlist and a separate session secret of at least 32 characters are configured.
+1. Check `GET /health/live` and `GET /health/ready`. No legacy routes should be served. Readiness is closed until the explicit database path, dedicated bot token, allowlist and a separate session secret of at least 32 characters are configured.
 2. Terminate TLS at your own reverse proxy. Route the pilot hostname only to
    this API, with the Mini App served at `/mini-app/` and the API under
    `/api/pilot/` on the same HTTPS origin. Do not expose port 8000 publicly.
@@ -253,3 +253,16 @@ discarded in full, with no partial quotes ingested or substitute prices
 invented. Existing observations age normally. The feed still covers BTC
 and ETH in the closed pilot; the public site has a separate eight-asset
 catalog.
+
+
+### Shared configuration validation
+
+The API, worker (when delivery is enabled), and command bot use the same
+parser for the token and allowlist. Whitespace around entries is allowed;
+empty entries, non-ASCII digits, signs, invalid IDs and more than 50 raw
+entries are rejected. A missing database path leaves the API unready rather
+than creating a database at an unintended default location. The worker may
+still poll without Telegram credentials when delivery is disabled. Signed
+Telegram launch fields reject ambiguous names and literal CR/LF separators
+before HMAC verification. This does not remove the need for HTTPS or ingress
+rate limits.
