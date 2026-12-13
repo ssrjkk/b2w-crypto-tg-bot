@@ -71,7 +71,16 @@ jobs:
           fi
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" LANG=C.UTF-8 PYTHONPATH=. \
             PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
-            B2W_TEST_CHROMIUM="$browser" python "scripts/check_b2w_${B2W_TEST_TARGET}_browser.py"
+            B2W_TEST_CHROMIUM="$browser" B2W_TEST_SCREENSHOTS="$RUNNER_TEMP/b2w-screenshots" \
+            python "scripts/check_b2w_${B2W_TEST_TARGET}_browser.py"
+      - name: Preserve viewport screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: b2w-${{ matrix.target }}-screenshots
+          path: ${{ runner.temp }}/b2w-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   pilot-container:
     runs-on: ubuntu-latest
