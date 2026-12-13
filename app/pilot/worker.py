@@ -15,6 +15,8 @@ from typing import Literal, Protocol
 
 import httpx
 
+from app.pilot.config import enabled, parse_allowlist, parse_token
+
 COINGECKO_PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
 TELEGRAM_BOT_URL = "https://api.telegram.org"
 COINS = {"bitcoin": "BTC", "ethereum": "ETH"}
@@ -22,8 +24,6 @@ MAX_QUOTE_AGE = 300
 POLL_INTERVAL = 60
 _MAX_FEED_BYTES = 65536
 DELIVERY_BATCH = 20
-CHAT_ID_MAX = (1 << 52) - 1
-TOKEN_PATTERN = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
 LOG = logging.getLogger(__name__)
 
 
@@ -53,38 +53,21 @@ class Config:
     bot_username: str | None = None
 
 
-def _enabled(value: str) -> bool:
-    return value.strip().lower() in {"1", "true"}
-
-
 def read_config(env: Mapping[str, str]) -> Config | None:
-    if not _enabled(env.get("B2W_PILOT_ENABLED", "")):
+    if not enabled(env.get("B2W_PILOT_ENABLED", "")):
         return None
     path = env.get("B2W_PILOT_DB", "").strip()
     if not path:
         raise ValueError("B2W_PILOT_DB is required")
     key = env.get("B2W_PILOT_COINGECKO_DEMO_KEY", "").strip() or None
-    if not _enabled(env.get("B2W_PILOT_DELIVERY_ENABLED", "")):
+    if not enabled(env.get("B2W_PILOT_DELIVERY_ENABLED", "")):
         return Config(path, frozenset(), coingecko_key=key)
-    token = env.get("B2W_PILOT_BOT_TOKEN", "").strip()
-    if not TOKEN_PATTERN.fullmatch(token):
-        raise ValueError("B2W_PILOT_BOT_TOKEN is missing or invalid")
-    items = env.get("B2W_PILOT_TELEGRAM_IDS", "").split(",")
-    values: set[int] = set()
-    for item in items:
-        item = item.strip()
-        if not re.fullmatch(r"[0-9]{1,16}", item):
-            raise ValueError("B2W_PILOT_TELEGRAM_IDS requires positive numeric chat IDs")
-        value = int(item)
-        if not 1 <= value <= CHAT_ID_MAX:
-            raise ValueError("B2W_PILOT_TELEGRAM_IDS contains an invalid chat ID")
-        values.add(value)
-    if len(values) > 50:
-        raise ValueError("The closed pilot supports at most 50 accounts")
+    token = parse_token(env.get("B2W_PILOT_BOT_TOKEN", ""))
+    values = parse_allowlist(env.get("B2W_PILOT_TELEGRAM_IDS", ""))
     username = env.get("B2W_PILOT_BOT_USERNAME", "").strip().lstrip("@") or None
     if username and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
         raise ValueError("B2W_PILOT_BOT_USERNAME is invalid")
-    return Config(path, frozenset(values), token, key, username)
+    return Config(path, values, token, key, username)
 
 
 def _epoch() -> int:
