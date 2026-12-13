@@ -25,7 +25,13 @@ def test_diagnostics_reports_freshness_worker_restart_and_queue(tmp_path):
     assert report["worker"]["quotes_last_cycle"] == 1
     assert report["quotes"]["BTC"]["fresh"] is True
     assert report["quotes"]["ETH"] == {"observed_at": None, "fresh": False}
-    assert report["deliveries"] == {"pending": 1, "sending": 0, "sent": 0, "failed": 0, "unknown": 0}
+    assert report["deliveries"] == {
+        "pending": 1,
+        "sending": 0,
+        "sent": 0,
+        "failed": 0,
+        "unknown": 0,
+    }
     assert report["oldest_pending_seconds"] == 1
     assert "987654321" not in json.dumps(report)
     assert diagnostics.snapshot(db, stamp + 361)["worker_state"] == "no_recent_completed_cycle"
