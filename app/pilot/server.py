@@ -404,6 +404,14 @@ def export_operations(
     )
 
 
+@routes.get("/api/pilot/operations/attempt/{request_id}")
+def operation_attempt(request_id: UUID, request: Request, uid: int = Depends(own_user)):
+    item_id = get_store(request).operation_attempt(uid, str(request_id))
+    if item_id is None:
+        raise HTTPException(404, "Сохранение записи пока не подтверждено.")
+    return {"id": item_id}
+
+
 @routes.post("/api/pilot/operations", status_code=201)
 def record_operation(body: OperationEntry, request: Request, uid: int = Depends(own_user)):
     today = datetime.fromtimestamp(now(request), tz=timezone.utc).date()
