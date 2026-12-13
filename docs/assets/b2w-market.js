@@ -145,29 +145,59 @@
     const rows=$('local-portfolio-rows');
     const focused=rows.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
     rows.replaceChildren();
-    let total=0,pnl=0,complete=true;
+    let total=0,pnl=0,basis=0,complete=true;
+    const allocation=[];
     for(const [id,symbol] of assets) {
       const position=positions.get(id);
       if(!position)continue;
       const quote=quotes.get(id),quantity=Number(position.quantity),cost=Number(position.cost);
       const value=fresh(quote)?quantity*quote.price:null;
       const result=value===null?null:value-quantity*cost;
-      if(value===null)complete=false;else{total+=value;pnl+=result;}
+      basis+=quantity*cost;
+      if(value===null)complete=false;else{total+=value;pnl+=result;allocation.push({id,symbol,value});}
       const tr=document.createElement('tr'),label=node('th',symbol);label.scope='row';
       const cell=document.createElement('td'),remove=node('button','Удалить','portfolio-remove');
       remove.type='button';remove.setAttribute('aria-label','Удалить '+symbol+' из портфеля');
       remove.addEventListener('click',()=>{
         positions.delete(id);savePositions();renderPortfolio();$('local-asset').focus();
       });
-      cell.append(remove);
+      const edit=node('button','Редактировать','portfolio-remove');
+      edit.type='button';edit.setAttribute('aria-label','Редактировать '+symbol+' в портфеле');
+      edit.addEventListener('click',()=>{
+        $('local-asset').value=id;$('local-quantity').value=position.quantity;$('local-cost').value=position.cost;
+        $('local-quantity').focus();
+      });
+      cell.append(edit,remove);
       tr.append(label,node('td',position.quantity),node('td',money.format(cost)),node('td',value===null?'—':money.format(value)),node('td',result===null?'—':money.format(result)),cell);
       rows.append(tr);
     }
     if(!positions.size){const tr=document.createElement('tr'),td=node('td','Добавь первую позицию.');td.colSpan=6;tr.append(td);rows.append(tr);}
     $('local-total').textContent=positions.size&&complete?money.format(total):'—';
     $('local-pnl').textContent=positions.size&&complete?money.format(pnl):'—';
+    $('local-pnl').dataset.sign=positions.size&&complete?(pnl>0?'positive':pnl<0?'negative':'neutral'):'neutral';
+    $('local-basis').textContent=positions.size?money.format(basis):'—';
+    $('local-return').textContent=positions.size&&complete&&basis>0?percent.format(pnl/basis*100)+'%':'—';
+    renderAllocation(allocation,complete,total);
     $('local-valuation-note').textContent=!positions.size?'Нет позиций.':complete?'Оценка по свежим котировкам.':'Не все цены свежие: итог и общий результат скрыты.';
     if(focused)[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focused)?.focus();
+  }
+  function renderAllocation(allocation,complete,total){
+    const bar=$('allocation-bar'),legend=$('allocation-legend');
+    bar.replaceChildren();legend.replaceChildren();
+    const ready=complete&&allocation.length>0&&total>0;
+    $('allocation-data').hidden=!ready;
+    $('allocation-note').textContent=!positions.size?'Добавь позиции и обнови котировки.':ready?'Доли по текущей стоимости, не по себестоимости.':'Структура скрыта: нужны свежие цены всех позиций.';
+    if(!ready)return;
+    allocation.sort((a,b)=>b.value-a.value);
+    for(const item of allocation){
+      const share=item.value/total*100,index=assets.findIndex(a=>a[0]===item.id);
+      const segment=node('span','','allocation-segment');
+      segment.dataset.asset=String(index);segment.style.flexGrow=String(share);bar.append(segment);
+      const li=node('li',''),swatch=node('span','','allocation-swatch');
+      swatch.dataset.asset=String(index);swatch.setAttribute('aria-hidden','true');
+      const name=node('strong',item.symbol),value=node('span',money.format(item.value)),ratio=node('span',new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(share)+'%','allocation-ratio');
+      li.append(swatch,name,value,ratio);legend.append(li);
+    }
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)||'[]');
