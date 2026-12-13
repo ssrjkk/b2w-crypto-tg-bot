@@ -141,7 +141,7 @@ def telegram_user(init_data: str, bot_token: str, now: int) -> int | None:
         user = json.loads(data["user"])
         user_id = user.get("id") if isinstance(user, dict) else None
         return user_id if type(user_id) is int and 0 < user_id < 2**52 else None
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         return None
 
 
