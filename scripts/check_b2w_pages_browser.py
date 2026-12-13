@@ -22,6 +22,7 @@ def check(browser, url, width):
     context = browser.new_context(viewport={"width": width, "height": 900})
     requested_external = []
     page = context.new_page()
+    page.clock.install()
     page_errors = []
 
     def route(r):
@@ -79,13 +80,25 @@ def check(browser, url, width):
     calls = []
     def quote_fixture(route):
         calls.append(route.request.url)
-        route.fulfill(
-            json={
-                "bitcoin": {"usd": 100, "usd_24h_change": 2, "last_updated_at": int(time.time())},
-                "solana": {"usd": 20, "usd_24h_change": -1, "last_updated_at": int(time.time()) - 600},
-            },
-            headers={"Access-Control-Allow-Origin": "*"},
-        )
+        if len(calls) == 2:
+            route.fulfill(
+                json={"ethereum": {"usd": 50, "last_updated_at": int(time.time())}},
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
+        elif len(calls) == 3:
+            route.fulfill(
+                status=429,
+                json={"error": "rate limited"},
+                headers={"Access-Control-Allow-Origin": "*", "Retry-After": "60"},
+            )
+        else:
+            route.fulfill(
+                json={
+                    "bitcoin": {"usd": 100, "usd_24h_change": 2, "last_updated_at": int(time.time())},
+                    "solana": {"usd": 20, "usd_24h_change": -1, "last_updated_at": int(time.time()) - 600},
+                },
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
 
     context.route("https://api.coingecko.com/api/v3/simple/price?*", quote_fixture)
     page.get_by_role("button", name="Обновить котировки").click()
@@ -98,9 +111,27 @@ def check(browser, url, width):
     page.locator("#convert-asset").select_option("solana")
     expect(page.locator("#convert-result")).to_contain_text("Нужна свежая котировка")
     assert len(calls) == 1
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("Лимит запросов")
+    assert len(calls) == 1
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("1 из 8")
+    expect(page.locator("#market-rows tr").filter(has_text="Bitcoin")).to_contain_text("Устаревшая")
+    expect(page.locator("#market-rows tr").filter(has_text="Ethereum")).to_contain_text("Свежая")
+    page.locator("#convert-asset").select_option("bitcoin")
+    expect(page.locator("#convert-result")).to_contain_text("Нужна свежая котировка")
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("Источник недоступен")
+    expect(page.locator("#market-rows tr").filter(has_text="Ethereum")).to_contain_text("Устаревшая")
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("Лимит запросов")
+    assert len(calls) == 3
     page.reload()
     expect(page.get_by_role("button", name="SOL в избранном")).to_have_attribute("aria-pressed", "true")
-    assert len(calls) == 1
+    assert len(calls) == 3
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
