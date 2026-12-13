@@ -52,7 +52,7 @@ def snapshot(database: Path, now: int) -> dict:
         },
         "deliveries": {
             status: queue[status]["count"] if status in queue else 0
-            for status in ("pending", "sending", "sent", "failed")
+            for status in ("pending", "sending", "sent", "failed", "unknown")
         },
         "oldest_pending_seconds": (
             max(0, now - oldest_pending) if oldest_pending is not None else None
