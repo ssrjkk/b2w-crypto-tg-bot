@@ -1,0 +1,34 @@
+B2W EDITORIAL ARCHIVE / SOURCE REGISTER
+Visual direction: retro-tech and zine collage. Pinterest reference:
+https://newsroom.pinterest.com/news/2026-pinterest-hobbies-trend-report/
+https://v.pinimg.com.gslb.pinterest.com/pinterestpredicts/retro-tech-decor-for-your-home/
+
+Pinterest is a moodboard reference, not a source of licensed image bytes.
+The SVGs have original vector artwork by B2W/SSRJKK. The optional archive
+photo layer is prepared by scripts/build_b2w_editorial.py from these pinned
+Wikimedia Commons files. Photos are cropped, converted to monochrome and tinted.
+Before import, the SVGs contain original vector substitutes instead of photos.
+
+MARKET — Helen D. Van Eaton, New York Stock Exchange, published 1908,
+Leslie's Monthly Magazine / NYPL, public domain in the US.
+https://commons.wikimedia.org/wiki/File:Stockexchange.jpg
+
+HISTORY — NASA, Apollo 11 video console, public domain US government material.
+https://commons.wikimedia.org/wiki/File:Apollo_11_video_console.jpg
+
+PORTFOLIO — Adding machine, 1909, historical illustration, public domain in the US.
+https://commons.wikimedia.org/wiki/File:Adding_machine,_1909.jpg
+
+ALERTS — Lou Sander, J-38 Telegraph Key, public domain dedication.
+https://commons.wikimedia.org/wiki/File:J38TelegraphKey.jpg
+
+WORKSPACE — George Chernilevsky, Floppy disk 2009 G1, public domain dedication.
+https://commons.wikimedia.org/wiki/File:Floppy_disk_2009_G1.jpg
+
+WEB3 — Lenharth Systems / ISO Republic, Computer Motherboard Closeup, CC0 1.0.
+https://commons.wikimedia.org/wiki/File:Computer_Motherboard_Closeup.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+
+These are editorial metaphors, not live quotes, investment endorsements,
+or images of the user's own assets. No Pinterest/Wikimedia network requests
+are needed to view the site. US public domain status may differ elsewhere.
