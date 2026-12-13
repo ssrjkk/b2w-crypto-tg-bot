@@ -208,22 +208,22 @@ def test_restore_quarantines_old_deliveries_but_allows_new_ones(tmp_path, uncert
         worker_cycle(original, log, NOW - 1, 90, delivery=False)
         alert = threshold(http, owner)
         worker_cycle(original, log, NOW + 1, 110, delivery=uncertain, timeout=uncertain)
-        assert events(http, alert, owner) == ["pending"]
+        assert events(http, alert, owner) == ["unknown" if uncertain else "pending"]
         health = snapshot(original, NOW + 1)
         assert health["worker_state"] == "running"
         assert health["worker"]["quotes_last_cycle"] == 2
-        assert health["deliveries"]["sending" if uncertain else "pending"] == 1
+        assert health["deliveries"]["unknown" if uncertain else "pending"] == 1
         if uncertain:
             attempts = sends(log)
             worker_cycle(original, log, NOW + 2, 111)
             assert sends(log) == attempts
-            assert snapshot(original, NOW + 2)["deliveries"]["sending"] == 1
+            assert snapshot(original, NOW + 2)["deliveries"]["unknown"] == 1
         cli("-m", "app.pilot.backup", "backup", str(original), str(backup))
     prior_sends = sends(log)
     assert len(prior_sends) == int(uncertain)
     cli("-m", "app.pilot.backup", "restore", str(backup), str(restored))
     assert snapshot(restored, NOW + 10)["worker_state"] == "not_started"
-    assert snapshot(original, NOW + 10)["deliveries"]["sending" if uncertain else "pending"] == 1
+    assert snapshot(original, NOW + 10)["deliveries"]["unknown" if uncertain else "pending"] == 1
     saved = restored.read_bytes()
     failed = cli("-m", "app.pilot.backup", "restore", str(backup), str(restored), check=False)
     assert failed.returncode == 1 and restored.read_bytes() == saved
@@ -231,12 +231,12 @@ def test_restore_quarantines_old_deliveries_but_allows_new_ones(tmp_path, uncert
     with api(restored, NOW + 10) as http:
         assert http.get(API + "/alerts", headers=owner).status_code == 401
         fresh_owner, _ = login(http, OWNER, NOW + 10)
-        assert events(http, alert, fresh_owner) == ["failed"]
+        assert events(http, alert, fresh_owner) == ["unknown" if uncertain else "failed"]
         worker_cycle(restored, log, NOW + 8, 90, delivery=False)
         assert sends(log) == prior_sends
         new_alert = threshold(http, fresh_owner)
         assert new_alert != alert
         worker_cycle(restored, log, NOW + 9, 120)
-        assert events(http, alert, fresh_owner) == ["failed"]
+        assert events(http, alert, fresh_owner) == ["unknown" if uncertain else "failed"]
         assert events(http, new_alert, fresh_owner) == ["sent"]
         assert len(sends(log)) == len(prior_sends) + 1
