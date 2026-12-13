@@ -228,3 +228,28 @@ def test_failure_does_not_retry_or_continue_batch(
     assert store.finished == expected
     assert store.rows == [item(4)]
     assert TOKEN not in caplog.text
+
+
+def test_oversized_feed_is_closed_without_using_partial_quotes():
+    class LargeFeed(httpx.SyncByteStream):
+        closed = False
+        chunks = 0
+
+        def __iter__(self):
+            for _ in range(100):
+                self.chunks += 1
+                yield b" " * 4096
+
+        def close(self):
+            self.closed = True
+
+    stream = LargeFeed()
+
+    def handler(request):
+        assert request.headers["Accept-Encoding"] == "identity"
+        return httpx.Response(200, stream=stream)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert worker.poll_quotes(http, clock) == ()
+    assert stream.closed
+    assert stream.chunks == worker._MAX_FEED_BYTES // 4096 + 1
