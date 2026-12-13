@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, R
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.pilot.ledger import InvalidLedger, MissingOperation, period_report
 from app.pilot.store import AlertConflict, MissingAlert, Store, bounded_decimal
@@ -33,6 +34,7 @@ Operation = Literal["pause", "resume", "rearm"]
 _SESSION_TTL = 1800
 _INIT_MAX_AGE = 300
 _MAX_USERS = 50
+_MAX_BODY_BYTES = 32768
 _MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
 _ASSET_ROOT = Path(__file__).resolve().parents[2] / "docs" / "assets"
 _ASSETS = {
@@ -599,6 +601,51 @@ def delete_position(symbol: Symbol, request: Request, uid: int = Depends(own_use
     return store.portfolio(uid, stamp)
 
 
+
+class PilotBodyLimit:
+    """Bound actual body bytes, including chunked requests without Content-Length."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith("/api/pilot/"):
+            await self.app(scope, receive, send)
+            return
+
+        body = bytearray()
+        while True:
+            event = await receive()
+            if event["type"] == "http.disconnect":
+                return
+            chunk = event.get("body", b"")
+            if len(body) + len(chunk) > _MAX_BODY_BYTES:
+                response = JSONResponse(
+                    {"detail": "Request body too large"},
+                    status_code=413,
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
+                        "Referrer-Policy": "no-referrer",
+                    },
+                )
+                await response(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not event.get("more_body", False):
+                break
+
+        async def replay():
+            nonlocal body
+            if body is not None:
+                data = bytes(body)
+                body = None
+                return {"type": "http.request", "body": data, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
 def create_app(config: Config | None = None, clock: Callable[[], float] = time.time) -> FastAPI:
     cfg = config or config_from_env()
 
@@ -641,6 +688,7 @@ def create_app(config: Config | None = None, clock: Callable[[], float] = time.t
     async def invalid_request(_request: Request, _exc: RequestValidationError):
         return JSONResponse({"detail": "Invalid request"}, status_code=422)
 
+    app.add_middleware(PilotBodyLimit)
     return app
 
 
