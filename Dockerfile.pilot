@@ -1,0 +1,24 @@
+# Isolated B2W pilot. The root Dockerfile is for legacy local experiments.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    B2W_PILOT_DB=/app/data/b2w-pilot.sqlite3
+WORKDIR /app
+
+COPY requirements.txt /tmp/b2w-requirements.txt
+RUN grep -E '^(fastapi|aiogram|httpx|pydantic|uvicorn)>=' /tmp/b2w-requirements.txt > /tmp/pilot-requirements.txt \
+    && python -m pip install --no-cache-dir -r /tmp/pilot-requirements.txt \
+    && python -m pip check \
+    && rm /tmp/b2w-requirements.txt /tmp/pilot-requirements.txt
+
+COPY app/__init__.py app/__init__.py
+COPY app/pilot/ app/pilot/
+COPY app/bot/mini_app/index.html app/bot/mini_app/b2w-pilot.js app/bot/mini_app/
+COPY docs/assets/b2w-brand.css docs/assets/b2w-mark.webp docs/assets/
+COPY docs/assets/type/ docs/assets/type/
+
+RUN mkdir -p /app/data && chown 10001:10001 /app/data
+USER 10001:10001
+EXPOSE 8000
+CMD ["uvicorn", "app.pilot.server:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
