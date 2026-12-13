@@ -327,6 +327,8 @@ class Store:
             return int(cur.lastrowid)
 
     def void_operation(self, user: int, item_id: int) -> None:
+        if not 1 <= item_id <= (1 << 63) - 1:
+            raise MissingOperation
         with self._connection(True) as con:
             cursor = con.execute(
                 "UPDATE operations SET voided=1 WHERE user_id=? AND id=?", (user, item_id)
