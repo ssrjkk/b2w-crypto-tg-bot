@@ -180,6 +180,38 @@ def check(browser, url, width):
     page.get_by_label("Актив графика").select_option("bitcoin")
     expect(page.locator("#history-data")).to_be_visible()
     assert len(history_calls) == 1
+    page.reload()
+    alert_calls = []
+    baseline_stamp = page.evaluate("Math.floor(Date.now() / 1000)")
+
+    def alert_fixture(route):
+        alert_calls.append(route.request.url)
+        route.fulfill(
+            json={"bitcoin": {"usd": 100 if len(alert_calls) == 1 else 110,
+                              "last_updated_at": baseline_stamp + (len(alert_calls) - 1) * 31}},
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.coingecko.com/api/v3/simple/price?*", alert_fixture)
+    page.locator("#local-alert-asset").select_option("bitcoin")
+    page.locator("#local-alert-threshold").fill("105")
+    page.get_by_role("button", name="Создать правило").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
+    assert not alert_calls
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    expect(page.locator("#local-alert-rows")).to_contain_text("110")
+    assert len(alert_calls) == 2
+    page.reload()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    page.get_by_role("button", name="Повторить BTC выше 105", exact=False).click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
+    page.get_by_role("button", name="Удалить правило BTC", exact=False).click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Нет ценовых правил")
+    assert len(alert_calls) == 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not requested_external, requested_external
     assert not page_errors, page_errors
