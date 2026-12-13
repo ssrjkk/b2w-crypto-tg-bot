@@ -1,5 +1,6 @@
 """Regression checks for malformed IDs and dependency metadata drift."""
 
+import asyncio
 import hmac
 import json
 import tomllib
@@ -11,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.pilot.ledger import MissingOperation
-from app.pilot.server import Config, create_app, telegram_user
+from app.pilot.server import Config, PilotBodyLimit, create_app, telegram_user
 from app.pilot.store import MissingAlert, Store, bounded_decimal, number_text
 
 
@@ -191,3 +192,32 @@ def test_pilot_body_limit_rejects_large_and_chunked_requests(tmp_path):
         assert streamed.status_code == 413
         assert client.get("/health/live").status_code == 200
         assert client.post("/api/pilot/session", json={"init_data": "invalid"}).status_code == 503
+
+
+def test_body_limit_stops_receiving_chunks_at_boundary():
+    async def downstream(scope, receive, send):
+        pytest.fail("Oversized payload reached API")
+
+    async def exercise():
+        incoming = iter(
+            [
+                {"type": "http.request", "body": b"x" * 16384, "more_body": True},
+                {"type": "http.request", "body": b"x" * 16384, "more_body": True},
+                {"type": "http.request", "body": b"x", "more_body": True},
+            ]
+        )
+        outgoing = []
+
+        async def receive():
+            return next(incoming)
+
+        async def send(message):
+            outgoing.append(message)
+
+        await PilotBodyLimit(downstream)(
+            {"type": "http", "path": "/api/pilot/session"}, receive, send
+        )
+        assert outgoing[0]["status"] == 413
+        assert outgoing[-1]["type"] == "http.response.body"
+
+    asyncio.run(exercise())
