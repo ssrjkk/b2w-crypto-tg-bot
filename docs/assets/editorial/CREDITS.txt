@@ -53,3 +53,7 @@ https://www.loc.gov/pictures/item/2011636104/
 The asset build reports the input hash. If an archive fails, the original
 vector artwork is retained. The read-only build creates an artifact; it
 does not publish or write to main automatically.
+
+Imported into the repository (verified by completed archive build 49066272210):
+- market.svg: LOC trading floor VI, source SHA-256 30b9816487b14d599197db32b22e6daa44614decc692074301f8f5df8de1d245.
+- workspace.svg: LOC Medlars, source SHA-256 17282600bfd8094aac9ba30c0b830be1801fdd51efacd16aad90a2a2ff2a61c4.
