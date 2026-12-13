@@ -16,6 +16,7 @@ _HISTORY_WINDOW = 86_400
 _HISTORY_BUCKET = 900
 POSITION_HISTORY_LIMIT = 500
 _LEDGER_LIMIT = 2000
+_SESSION_LIMIT = 8
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quotes (
     symbol TEXT PRIMARY KEY, price TEXT NOT NULL, observed_at INTEGER NOT NULL
@@ -78,6 +79,8 @@ CREATE TABLE IF NOT EXISTS worker_health (
 CREATE TABLE IF NOT EXISTS sessions (
     digest TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS pilot_session_expiry ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS pilot_session_owner ON sessions(user_id);
 """
 
 
@@ -169,6 +172,12 @@ class Store:
             con.execute(
                 "INSERT INTO sessions (digest, user_id, expires_at) VALUES (?, ?, ?)",
                 (digest, user_id, expires_at),
+            )
+            con.execute(
+                """DELETE FROM sessions WHERE user_id=? AND rowid IN (
+                   SELECT rowid FROM sessions WHERE user_id=? ORDER BY rowid DESC
+                   LIMIT -1 OFFSET ?)""",
+                (user_id, user_id, _SESSION_LIMIT),
             )
 
     def session_user(self, digest: str, now: int) -> int | None:
@@ -593,8 +602,9 @@ class Store:
         placeholders = ",".join("?" for _ in allowed_user_ids)
         with self._connection(True) as con:
             con.execute(
-                "UPDATE deliveries SET status='failed',finished_at=? WHERE status='pending' AND observed_at<?",
-                (now, now - MAX_QUOTE_AGE),
+                """UPDATE deliveries SET status='failed',finished_at=?
+                   WHERE status='pending' AND (observed_at<? OR observed_at>?)""",
+                (now, now - MAX_QUOTE_AGE, now),
             )
             sql = f"""SELECT d.id,d.alert_id,d.price,d.observed_at,a.user_id,a.symbol,a.threshold,a.direction
                     FROM deliveries d JOIN alerts a ON a.id=d.alert_id
