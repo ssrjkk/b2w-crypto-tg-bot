@@ -561,6 +561,54 @@ def check(browser, url, width):
     page.reload()
     expect(auto_switch).not_to_be_checked()
     assert len(auto_calls) == 2
+
+    # Recover from a clock correction without generating a false price crossing.
+    page.evaluate("localStorage.removeItem('b2w-workspace-v1')")
+    page.reload()
+    stamp = page.evaluate("Math.floor(Date.now()/1000)")
+    page.clock.set_system_time((stamp + 600) * 1000)
+    corrected_calls = []
+    observations = [(stamp + 600, 90), (stamp, 110), (stamp + 31, 90), (stamp + 62, 110)]
+
+    def corrected_fixture(route):
+        at, price = observations[len(corrected_calls)]
+        corrected_calls.append(route.request.url)
+        route.fulfill(
+            json={"bitcoin": {"usd": price, "last_updated_at": at}},
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.coingecko.com/api/v3/simple/price?*", corrected_fixture)
+    page.locator("#local-alert-asset").select_option("bitcoin")
+    page.locator("#local-alert-threshold").fill("100")
+    page.get_by_role("button", name="Создать правило").click()
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.clock.fast_forward(31_000)
+    page.clock.set_system_time(stamp * 1000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("1 из 8")
+    expect(page.locator("#market-rows tr").filter(has_text="Bitcoin")).to_contain_text("110")
+    expect(page.locator("#local-alert-rows")).not_to_contain_text("Сработало")
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-rows tr").filter(has_text="Bitcoin")).to_contain_text("90")
+    page.clock.fast_forward(31_000)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    assert len(corrected_calls) == 4
+
+    page.clock.fast_forward(31_000)
+    context.route(
+        "https://api.coingecko.com/api/v3/coins/*/market_chart?*",
+        lambda route: route.fulfill(
+            json={"prices": [[stamp * 1000, 90], [stamp * 1000, 110], [(stamp + 31) * 1000, 100]]},
+            headers={"Access-Control-Allow-Origin": "*"},
+        ),
+    )
+    page.get_by_role("button", name="Загрузить график").click()
+    expect(page.locator("#history-status")).to_contain_text("История недоступна")
+    expect(page.locator("#history-data")).to_be_hidden()
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
