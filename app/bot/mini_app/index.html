@@ -39,7 +39,7 @@
 </style>
 </head>
 <body>
-<header class="masthead"><div class="shell"><img class="b2w-mark" width="85" height="39" alt="B2W" src="/mini-app/assets/b2w-mark.webp"><span class="kicker">Личный обзор</span></div></header>
+<header class="masthead"><div class="shell"><img class="b2w-mark" width="85" height="39" alt="B2W" src="/mini-app/assets/b2w-mark.webp"><span class="kicker">Telegram Mini App</span></div></header>
 <main class="shell">
   <div class="hero"><p class="kicker">B2W / закрытый пилот</p><h1>Криптовалюты и портфель</h1></div>
   <section id="gate" class="panel" aria-labelledby="gate-label"><h2 id="gate-label">Проверяем доступ</h2><p id="gate-text" role="status">Ожидаем данные Telegram.</p><div class="actions"><button id="retry" type="button" class="btn primary" hidden>Повторить</button><a id="public-demo" class="btn" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/">Открыть сайт B2W</a></div></section>
@@ -54,7 +54,7 @@
       <h3 style="margin:1rem 0 .45rem">Избранное</h3><p class="note" style="margin-bottom:.45rem">Добавьте BTC или ETH для наблюдения.</p><div id="watch-items" class="actions watch"></div>
     </section>
     <section id="alerts-view" aria-labelledby="alerts-title" hidden>
-      <div class="view-head"><div><h2 id="alerts-title">Алерты</h2><p>Уведомления о ценовом пороге и статус их доставки.</p></div></div>
+      <div class="view-head"><div><h2 id="alerts-title">Алерты</h2><p>Ценовые уведомления и статус доставки в Telegram.</p></div><button id="refresh-alerts" class="btn" type="button">Обновить алерты</button></div>
       <form id="alert-form" class="editor"><h3 id="alert-editor-title">Новый алерт</h3><div class="fields">
         <label>Актив<select name="symbol"><option>BTC</option><option>ETH</option></select></label>
         <label>Условие по цене<select name="direction"><option value="above">Выше порога</option><option value="below">Ниже порога</option></select></label>
@@ -63,8 +63,8 @@
       <ul id="alerts-items" class="list" aria-label="Ваши алерты"></ul>
     </section>
     <section id="portfolio-view" aria-labelledby="portfolio-title" hidden>
-      <div class="view-head"><div><h2 id="portfolio-title">Портфель</h2><p>Ручные записи, не баланс и не выписка.</p></div></div>
-      <div class="card"><p class="note">Оценка позиций, USD</p><p id="total-value" class="number">—</p><p id="portfolio-note" class="note"></p><button id="portfolio-export" class="btn" type="button">Скачать CSV</button></div>
+      <div class="view-head"><div><h2 id="portfolio-title">Портфель</h2><p>Ручные записи, не баланс и не выписка.</p></div><button id="refresh-portfolio" class="btn" type="button">Обновить портфель</button></div>
+      <div class="card"><p class="note">Оценка позиций, USD</p><p id="total-value" class="number">—</p><p id="portfolio-note" class="note"></p><p id="portfolio-loaded" class="note" role="status"></p><button id="portfolio-export" class="btn" type="button">Скачать CSV</button></div>
       <form id="position-form" class="editor"><h3>Запись позиции</h3><div class="fields">
         <label>Актив<select name="symbol"><option>BTC</option><option>ETH</option></select></label>
         <label>Количество<input name="quantity" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
