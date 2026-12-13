@@ -118,10 +118,83 @@
     $('convert-result').textContent=!raw||!Number.isFinite(amount)||amount<0||amount>1e9?'Введите количество от 0 до 1 млрд.':
       !fresh(q)||failed?'Нужна свежая котировка.':money.format(amount*q.price);
   }
+  let historyBusy=false;
+  const historyCache=new Map();
+  function historySelection() {
+    return [$('history-asset').value,Number($('history-days').value)];
+  }
+  function showHistory(points,id,days) {
+    const first=points[0],last=points.at(-1);
+    const lo=Math.min(...points.map(p=>p[1])),hi=Math.max(...points.map(p=>p[1]));
+    const coords=points.map(([at,price])=>[
+      12+616*(at-first[0])/(last[0]-first[0]),
+      hi===lo?110:20+180*(hi-price)/(hi-lo)
+    ]);
+    const line=coords.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ');
+    $('history-line').setAttribute('points',line);
+    $('history-fill').setAttribute('d','M12 200 L'+line.replaceAll(' ',' L')+' L628 200 Z');
+    const change=(last[1]/first[1]-1)*100;
+    const symbol=assets.find(a=>a[0]===id)[1];
+    $('history-last').textContent=money.format(last[1]);
+    $('history-change').textContent=Number.isFinite(change)?percent.format(change)+'%':'—';
+    $('history-change').className=change<0?'negative':'positive';
+    $('history-range').textContent=money.format(lo)+' — '+money.format(hi);
+    $('history-chart-title').textContent=symbol+' / USD · '+days+' дн.';
+    $('history-chart-desc').textContent=points.length+' наблюдений. Первая цена '+money.format(first[1])+', последняя '+money.format(last[1])+'.';
+    $('history-from').textContent=new Date(first[0]).toLocaleString('ru-RU');
+    $('history-through').textContent=new Date(last[0]).toLocaleString('ru-RU');
+    $('history-data').hidden=false;
+    $('history-status').textContent=symbol+' · CoinGecko · '+points.length+' точек · время устройства.';
+  }
+  function selectHistory() {
+    $('history-data').hidden=true;
+    const [id,days]=historySelection(),entry=historyCache.get(id+':'+days);
+    if(entry&&performance.now()-entry.loaded<300000)showHistory(entry.points,id,days);
+    else $('history-status').textContent='Нажми «Загрузить график», чтобы запросить историю.';
+  }
+  async function refreshHistory() {
+    if(historyBusy||busy)return;
+    const [id,days]=historySelection();
+    if(!assets.some(a=>a[0]===id)||![1,7,30].includes(days))return;
+    const key=id+':'+days,entry=historyCache.get(key);
+    if(entry&&performance.now()-entry.loaded<300000){showHistory(entry.points,id,days);return;}
+    const remaining=Math.max(30000-(performance.now()-lastAttempt),retryAfter-performance.now());
+    if(remaining>0){$('history-status').textContent='Лимит запросов. Повтори через '+Math.ceil(remaining/1000)+' сек.';return;}
+    historyBusy=true;lastAttempt=performance.now();
+    $('history-refresh').disabled=true;$('market-refresh').disabled=true;
+    $('history-data').hidden=true;$('history-status').textContent='Запрашиваем исторические цены…';
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    try {
+      const response=await fetch('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days='+days,
+        {signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+      if(response.status===429){
+        const raw=response.headers.get('Retry-After'),seconds=raw&&/^\d+$/.test(raw)?Number(raw):60;
+        retryAfter=performance.now()+Math.max(60,Math.min(3600,seconds))*1000;
+      }
+      if(!response.ok)throw Error('HTTP '+response.status);
+      const data=await response.json(),now=Date.now(),unique=new Map();
+      if(!Array.isArray(data?.prices)||data.prices.length>10000)throw Error('Invalid history');
+      for(const p of data.prices) {
+        if(Array.isArray(p)&&Number.isSafeInteger(p[0])&&p[0]>=now-(days+1)*86400000&&p[0]<=now+30000
+          &&typeof p[1]==='number'&&Number.isFinite(p[1])&&p[1]>=1e-12&&p[1]<=1e12)unique.set(p[0],p[1]);
+      }
+      const points=[...unique].sort((a,b)=>a[0]-b[0]);
+      if(points.length<2)throw Error('Insufficient history');
+      historyCache.set(key,{points,loaded:performance.now()});
+      const [selectedId,selectedDays]=historySelection();
+      if(selectedId===id&&selectedDays===days)showHistory(points,id,days);
+    }catch{
+      const [selectedId,selectedDays]=historySelection();
+      if(selectedId===id&&selectedDays===days)$('history-status').textContent='История недоступна. Источник может требовать ключ API. Учебные данные не подставляются.';
+    }finally{
+      clearTimeout(timer);historyBusy=false;
+      $('history-refresh').disabled=false;$('market-refresh').disabled=false;
+    }
+  }
   async function refresh() {
-    if(busy)return;
+    if(busy||historyBusy)return;
     if(performance.now()-lastAttempt<30000 || performance.now()<retryAfter){$('market-status').textContent='Лимит запросов. Повторите через '+Math.ceil(Math.max(30000-(performance.now()-lastAttempt),retryAfter-performance.now())/1000)+' сек.';return;}
-    busy=true;lastAttempt=performance.now();$('market-refresh').disabled=true;
+    busy=true;lastAttempt=performance.now();$('market-refresh').disabled=true;$('history-refresh').disabled=true;
     $('market-status').textContent='Запрашиваем CoinGecko…';
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
     try {
@@ -148,7 +221,7 @@
     }catch{
       failed=true;$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
     }finally{
-      clearTimeout(timer);busy=false;$('market-refresh').disabled=false;render();updateStatus();
+      clearTimeout(timer);busy=false;$('market-refresh').disabled=false;$('history-refresh').disabled=false;render();updateStatus();
     }
   }
   for(const id of ['market-search','favorites-only','market-sort','convert-asset','convert-amount']) {
@@ -170,6 +243,9 @@
     if(!positions.size||!window.confirm('Удалить все локальные позиции B2W?'))return;
     positions.clear();savePositions();renderPortfolio();
   });
+  for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('history-asset').append(option);}
+  for(const id of ['history-asset','history-days']){$(id).disabled=false;$(id).addEventListener('change',selectHistory);}
+  $('history-refresh').disabled=false;$('history-refresh').addEventListener('click',refreshHistory);
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
   setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
