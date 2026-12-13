@@ -36,6 +36,7 @@ _MAX_USERS = 50
 _MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
 _ASSET_ROOT = Path(__file__).resolve().parents[2] / "docs" / "assets"
 _ASSETS = {
+    "b2w-pilot.js": _MINI_APP.with_name("b2w-pilot.js"),
     "b2w-brand.css": _ASSET_ROOT / "b2w-brand.css",
     "b2w-mark.webp": _ASSET_ROOT / "b2w-mark.webp",
     **{
