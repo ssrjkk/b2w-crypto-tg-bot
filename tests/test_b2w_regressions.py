@@ -410,3 +410,29 @@ def test_journal_attempt_lookup_and_idempotent_retry_are_owner_scoped(tmp_path):
     assert first != second
     store.void_operation(101, first)
     assert store.operation_attempt(101, request_id) == first
+
+
+def test_slow_upload_is_rejected_before_dispatch(monkeypatch):
+    from app.pilot import server
+
+    monkeypatch.setattr(server, "_MAX_BODY_SECONDS", 0.01)
+
+    async def downstream(scope, receive, send):
+        pytest.fail("Slow request reached API")
+
+    async def exercise():
+        outgoing = []
+
+        async def receive():
+            await asyncio.sleep(1)
+            return {"type": "http.request", "body": b"x", "more_body": True}
+
+        async def send(message):
+            outgoing.append(message)
+
+        await PilotBodyLimit(downstream)(
+            {"type": "http", "path": "/api/pilot/session"}, receive, send
+        )
+        assert outgoing[0]["status"] == 408
+
+    asyncio.run(exercise())
