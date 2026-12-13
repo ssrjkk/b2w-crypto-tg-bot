@@ -14,6 +14,7 @@
   let favorites = new Set(), quotes = new Map(), lastAttempt = -Infinity, busy = false, failed = false;
   let retryAfter = 0;
   let autoDue=Infinity;
+  let renderedFreshness='';
   const portfolioKey = 'b2w-local-portfolio-v1';
   const positions = new Map();
   function validAmount(value,zero=false) {
@@ -216,7 +217,11 @@
   const changes = id => fresh(quotes.get(id)) ? quotes.get(id).change : null;
   function updateStatus() {
     if (busy || failed || !quotes.size) return;
-    $('market-status').textContent='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'.';
+    const status='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'.';
+    if($('market-status').textContent!==status)$('market-status').textContent=status;
+  }
+  function freshnessKey(){
+    return assets.map(([id])=>fresh(quotes.get(id))?'1':'0').join('');
   }
   function node(tag,value,cls) {
     const n = document.createElement(tag); n.textContent = value;
@@ -298,6 +303,7 @@
     if(focused)[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focused)?.focus();
   }
   function render() {
+    renderedFreshness=freshnessKey();
     const query = $('market-search').value.trim().toLowerCase();
     let list = assets.filter(a=>(!$('favorites-only').checked||favorites.has(a[0])) && a.join(' ').toLowerCase().includes(query));
     if($('market-sort').value==='change') list.sort((a,b)=>(changes(b[0])??-Infinity)-(changes(a[0])??-Infinity));
@@ -316,7 +322,7 @@
         $('history-asset').focus();
       });
       label.append(chartLink,node('span',name,'asset-name'));
-      const change=q?.change;
+      const change=changes(id);
       const price=node('td',q?money.format(q.price):'—');
       const changeCell=node('td',Number.isFinite(change)?percent.format(change)+'%':'—',Number.isFinite(change)?(change<0?'negative':'positive'):'');
       const stamp=node('td',q?(fresh(q)&&!failed?'Свежая':'Устаревшая'):'Нет данных','quote-state');
@@ -566,7 +572,11 @@
     autoTick();
   });
   setInterval(autoTick,1000);
-  setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
+  setInterval(()=>{
+    if(quotes.size&&!document.hidden&&renderedFreshness!==freshnessKey()){
+      render();updateStatus();
+    }
+  },1000);
   initWorkspace();
   render();
 })();
