@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.coingecko.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <title>B2W Crypto — криптопортфель и ценовые алерты в Telegram</title>
 <meta name="description" content="B2W Crypto — публичный крипторадар, котировки по запросу, избранное, конвертер и учебные алерты. Без сделок и отправки уведомлений.">
 <meta name="theme-color" content="#080808">
@@ -56,7 +58,7 @@
     </div>
     <div class="market-table-wrap" tabindex="0" role="region" aria-label="Таблица котировок"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Цена USD</th><th scope="col">24 ч</th><th scope="col">Данные</th><th scope="col">★</th></tr></thead><tbody id="market-rows"><tr><td colspan="5">Для интерактивной таблицы нужен JavaScript.</td></tr></tbody></table></div>
     <div class="converter"><h3>Конвертер криптовалют в USD</h3><label>Актив<select id="convert-asset" disabled></select></label><label>Количество<input id="convert-amount" type="number" min="0" max="1000000000" step="any" value="1" disabled></label><output id="convert-result" aria-live="polite">Нужна свежая котировка.</output></div>
-    <p class="note">Избранное сохраняется локально в браузере. Цены информационные, могут быть задержаны. Сделки и переводы недоступны.</p>
+    <p class="note">Избранное сохраняется локально в браузере. Цены информационные, могут быть задержаны. Сделки и переводы недоступны. Источник: <a href="https://www.coingecko.com/" rel="noreferrer">CoinGecko ↗</a>.</p>
   </section>
   <section class="demo-section" aria-labelledby="demo-heading">
     <div class="section-head"><p class="kicker">02 / Signal laboratory</p><h2 id="demo-heading">Не смотри на рынок. Смотри на свой уровень.</h2><p class="lead">Проверь логику ценового алерта на учебном графике. Эта симуляция не зависит от рыночных котировок и не отправляет сообщения.</p></div>
