@@ -208,7 +208,7 @@
     const line=coords.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ');
     $('history-line').setAttribute('points',line);
     $('history-fill').setAttribute('d','M12 200 L'+line.replaceAll(' ',' L')+' L628 200 Z');
-    const change=(last[1]/first[1]-1)*100;
+    const change=(last[1]-first[1])/first[1]*100;
     const symbol=assets.find(a=>a[0]===id)[1];
     $('history-last').textContent=money.format(last[1]);
     $('history-change').textContent=Number.isFinite(change)?percent.format(change)+'%':'—';
@@ -219,7 +219,7 @@
     $('history-from').textContent=new Date(first[0]).toLocaleString('ru-RU');
     $('history-through').textContent=new Date(last[0]).toLocaleString('ru-RU');
     $('history-data').hidden=false;
-    $('history-status').textContent=symbol+' · CoinGecko · '+points.length+' точек · время устройства.';
+    $('history-status').textContent=symbol+' · CoinGecko · '+points.length+' точек · местное время. Последнее наблюдение: '+new Date(last[0]).toLocaleString('ru-RU')+'.';
   }
   function selectHistory() {
     $('history-data').hidden=true;
@@ -287,7 +287,7 @@
         if(typeof q?.usd!=='number'||!Number.isFinite(q.usd)||q.usd<=0||q.usd>1e12||!Number.isSafeInteger(q.last_updated_at)||at<=0||at>Date.now()+30000)continue;
         const change=typeof q.usd_24h_change==='number'&&Number.isFinite(q.usd_24h_change)?q.usd_24h_change:null;
         const previous=quotes.get(id);
-        if(previous && previous.at>at)continue;
+        if(previous && (previous.at>at || (previous.at===at && previous.price!==q.usd)))continue;
         next.set(id,{price:q.usd,change,at});
       }
       if(!next.size)throw Error('No usable quotes');
@@ -308,7 +308,7 @@
   for(const id of ['local-asset','local-quantity','local-cost','local-save','local-clear'])$(id).disabled=false;
   $('local-portfolio-form').addEventListener('submit',event=>{
     event.preventDefault();
-    const id=$('local-asset').value,quantity=$('local-quantity').value.trim(),cost=$('local-cost').value.trim();
+    const id=$('local-asset').value,quantity=$('local-quantity').value.trim().replace(',','.'),cost=$('local-cost').value.trim().replace(',','.');
     if(!assets.some(a=>a[0]===id)||!validAmount(quantity)||!validAmount(cost,true)){
       $('local-portfolio-status').textContent='Проверь количество и цену: до 1 млрд, не более 8 знаков после точки.';return;
     }
