@@ -29,13 +29,14 @@
 <link rel="stylesheet" href="assets/b2w-editorial.css">
 <script src="assets/b2w-demo.js" defer></script>
 <script src="assets/b2w-market.js" defer></script>
+<script src="assets/b2w-wallet.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">К содержанию</a>
 <header class="masthead" id="top">
   <div class="frame">
     <a href="#top" aria-label="B2W Crypto, в начало"><img class="b2w-mark" src="assets/b2w-mark.webp" width="104" height="44" alt="B2W"></a>
-    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#local-alerts">Алерты</a><a href="#how">Как работает</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
+    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#local-alerts">Алерты</a><a href="#how">Как работает</a><a href="#wallet">Web3 Lab</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
   </div>
 </header>
 <main class="frame" id="main" tabindex="-1">
@@ -99,6 +100,16 @@
     <p class="note">До 20 локальных правил. Первое наблюдение задаёт исходный уровень; пропущенные или устаревшие цены не вызывают сигнал. Работает только в открытой вкладке при ручном обновлении рынка. Без фонового мониторинга, push и Telegram-доставки.</p>
     <div class="market-table-wrap" tabindex="0" role="region" aria-label="Локальные сигналы"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Условие</th><th scope="col">Статус</th><th scope="col">Событие</th><th scope="col">Действия</th></tr></thead><tbody id="local-alert-rows"><tr><td colspan="5">Для сигналов нужен JavaScript.</td></tr></tbody></table></div>
     <div class="actions"><a class="text-link" href="#market">Обновить рынок ↑</a><a class="text-link" href="#pilot">О Telegram-алертах ↓</a></div>
+  </section>
+  <section class="wallet-lab" id="wallet" aria-labelledby="wallet-title">
+    <div class="section-head"><p class="kicker">WEB3 LAB / TESTNET ONLY</p><h2 id="wallet-title">Base Sepolia.</h2><p class="lead">Проверь адрес и баланс тестового ETH через установленный EVM-кошелёк. Без подписей, транзакций, доступа к средствам и автоматического переключения сети.</p></div>
+    <div class="wallet-panel">
+      <p class="kicker">NETWORK / 84532</p>
+      <div class="wallet-values"><div><p class="note">Адрес</p><output id="wallet-address">—</output></div><div><p class="note">Баланс тестовой сети</p><output id="wallet-balance">—</output></div></div>
+      <p id="wallet-status" role="status" class="note">Подключение выполняется только по нажатию. Выбери Base Sepolia в кошельке.</p>
+      <div class="actions"><button type="button" id="wallet-connect" class="button primary" disabled>Подключить тестовый кошелёк</button><button type="button" id="wallet-refresh" class="portfolio-remove" disabled>Обновить баланс</button><button type="button" id="wallet-disconnect" class="portfolio-remove" disabled>Отключить локально</button></div>
+      <p class="note">Адрес не сохраняется B2W и не передаётся CoinGecko. Кошелёк использует собственный RPC. Это не авторизация аккаунта, не WalletConnect и не торговля. <a href="https://docs.base.org/" rel="noreferrer">Документация Base ↗</a></p>
+    </div>
   </section>
   <section class="demo-section" aria-labelledby="demo-heading">
     <div class="section-head"><p class="kicker">04 / Signal laboratory</p><h2 id="demo-heading">Не смотри на рынок. Смотри на свой уровень.</h2><p class="lead">Проверь логику ценового алерта на учебном графике. Эта симуляция не зависит от рыночных котировок и не отправляет сообщения.</p></div>
