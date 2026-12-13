@@ -83,7 +83,7 @@ jobs:
           docker run -d --name b2w-pilot-ci -p 127.0.0.1:18000:8000 b2w-pilot:ci
           trap 'docker logs b2w-pilot-ci; docker rm -f b2w-pilot-ci' EXIT
           base=http://127.0.0.1:18000
-          curl --fail --retry 15 --retry-connrefused --retry-delay 1 --max-time 3 "$base/health/live"
+          curl --fail --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 "$base/health/live"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/health/ready")" = 503
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/pilot/market")" = 503
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/trading/quote")" = 404
