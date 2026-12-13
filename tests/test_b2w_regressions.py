@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 import pytest
 from fastapi.testclient import TestClient
 
+from app.pilot.ledger import MissingOperation
 from app.pilot.server import Config, create_app, telegram_user
 from app.pilot.store import MissingAlert, Store, bounded_decimal, number_text
 
@@ -139,3 +140,10 @@ def test_zero_amount_is_canonical_before_serialization(raw):
     assert number_text(bounded_decimal(raw, zero=True)) == "0"
     with pytest.raises(ValueError):
         bounded_decimal(raw)
+
+
+@pytest.mark.parametrize("item_id", [0, -1, 2**63, 10**100])
+def test_invalid_journal_operation_id(tmp_path, item_id):
+    store = Store(tmp_path / "pilot.sqlite3")
+    with pytest.raises(MissingOperation):
+        store.void_operation(101, item_id)
