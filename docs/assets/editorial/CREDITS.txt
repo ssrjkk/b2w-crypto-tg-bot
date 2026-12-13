@@ -57,3 +57,11 @@ does not publish or write to main automatically.
 Imported into the repository (verified by completed archive build 49066272210):
 - market.svg: LOC trading floor VI, source SHA-256 30b9816487b14d599197db32b22e6daa44614decc692074301f8f5df8de1d245.
 - workspace.svg: LOC Medlars, source SHA-256 17282600bfd8094aac9ba30c0b830be1801fdd51efacd16aad90a2a2ff2a61c4.
+
+Imported into the repository (completed archive build 49066399534):
+- history.svg: LOC automatic ticker apparatus, source SHA-256 4d096094c87445bd1f1a5f7221ce24483116f996b8627cf6b63bed6fcaa24323.
+- portfolio.svg: LOC catalogers at their desks, source SHA-256 51af084cc9e308b79f3d37d716696b239dcf76c3aad588201460323510ac55d1.
+- alerts.svg: LOC original telegraph operators, source SHA-256 89754ca885d2bfa846edc343125bcb260f39b77d2ef5e2fa962acc082d5ede9b.
+- wallet.svg: LOC school computer lab, source SHA-256 6b2b4102e502c9c66bc9d293f4b287a961c160922c5b0ae6bd0df5ee97189819.
+
+All six section images now contain embedded local photographs from the LOC selection above. The Wikimedia files are unused candidates.
