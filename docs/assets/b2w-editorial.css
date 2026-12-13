@@ -222,3 +222,34 @@ body { background:var(--paper); }
 .workspace-file input::file-selector-button { border:1px solid var(--line); background:var(--paper); color:var(--ink); min-height:36px; margin-right:.5rem; cursor:pointer; }
 #workspace-preview { border:1px solid var(--line); padding:.8rem; margin-block:.7rem; }
 @media(max-width:720px) { .workspace-backup { grid-template-columns:1fr; } }
+
+/* Distributed archive collage: local images, never over interactive controls. */
+.editorial-cutout { min-width:0; margin:0; position:relative; align-self:center; }
+.editorial-cutout img { width:100%; height:auto; display:block; border:1px solid var(--line); }
+.editorial-cutout figcaption { color:var(--muted); font:700 .65rem/1.5 monospace; letter-spacing:.09em; padding:.3rem 0; }
+.market-cutout { flex:0 1 280px; max-width:280px; }
+.market-cutout figcaption,.history-cutout figcaption,.wallet-lab .editorial-cutout figcaption { color:inherit; }
+.history-cutout { width:clamp(108px,20%,190px); margin-left:auto; }
+.history-controls { flex:1 1 100%; }
+.editorial-section-head { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,260px); gap:clamp(.8rem,3vw,2.4rem); align-items:center; }
+.editorial-section-head .editorial-cutout { transform:rotate(1.5deg); }
+.local-alerts .editorial-section-head .editorial-cutout { transform:rotate(-1.5deg); }
+.workspace-backup .editorial-cutout,.wallet-lab .editorial-cutout { width:min(100%,340px); margin-top:.7rem; }
+.wallet-lab .editorial-cutout { transform:rotate(-1deg); }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+ .editorial-cutout img { transition:transform .22s ease; }
+ .editorial-cutout:hover img { transform:translateY(-3px) rotate(-1deg); }
+}
+@media(max-width:720px) {
+ .editorial-section-head { grid-template-columns:minmax(0,1fr) minmax(0,112px); gap:.65rem; }
+ .editorial-section-head .lead { grid-column:1/-1; }
+ .market-cutout { max-width:100%; flex-basis:100%; }
+ .history-cutout { width:116px; }
+ .workspace-backup .editorial-cutout,.wallet-lab .editorial-cutout { max-width:240px; }
+ .editorial-cutout figcaption { font-size:.6rem; letter-spacing:0; }
+}
+@media(max-width:380px) {
+ .editorial-section-head { grid-template-columns:1fr; }
+ .editorial-section-head .editorial-cutout { width:min(100%,190px); justify-self:end; }
+}
+@media(prefers-reduced-motion:reduce) { .editorial-cutout img { transition:none; } }
