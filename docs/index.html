@@ -6,12 +6,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.coingecko.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>B2W Crypto — криптопортфель и ценовые алерты в Telegram</title>
-<meta name="description" content="B2W Crypto — публичный крипторадар, котировки по запросу, исторические графики, избранное, ручной портфель, конвертер и учебные алерты. Без сделок и отправки уведомлений.">
+<meta name="description" content="B2W Crypto — публичный крипторадар, котировки по запросу, исторические графики, избранное, ручной портфель, конвертер, локальные ценовые сигналы и Base Sepolia. Без сделок и отправки уведомлений.">
 <meta name="theme-color" content="#080808">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SSRJKK">
 <meta property="og:title" content="B2W Crypto — криптопортфель и алерты в Telegram">
-<meta property="og:description" content="B2W Crypto — публичный крипторадар, ручной портфель и учебные алерты. Без сделок и отправки уведомлений.">
+<meta property="og:description" content="B2W Crypto — публичный крипторадар, ручной портфель и локальные ценовые сигналы. Без сделок и отправки уведомлений.">
 <meta property="og:url" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/">
 <meta property="og:locale" content="ru_RU">
 <meta name="twitter:card" content="summary_large_image">
@@ -60,7 +60,7 @@
     <div class="market-table-wrap" tabindex="0" role="region" aria-label="Таблица котировок"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Цена USD</th><th scope="col">24 ч</th><th scope="col">Данные</th><th scope="col">★</th></tr></thead><tbody id="market-rows"><tr><td colspan="5">Для интерактивной таблицы нужен JavaScript.</td></tr></tbody></table></div>
     <section class="history-desk" aria-labelledby="history-heading">
       <div class="history-head"><div><p class="kicker">MARKET TAPE / 01</p><h3 id="history-heading">История цены</h3></div>
-        <div class="history-controls"><label>Актив графика<select id="history-asset" disabled></select></label><label>Период<select id="history-days" disabled><option value="1">24 часа</option><option value="7">7 дней</option><option value="30">30 дней</option></select></label><button id="history-refresh" class="button primary" type="button" disabled>Загрузить график</button></div>
+        <div class="history-controls"><label>Актив графика<select id="history-asset" aria-label="Актив графика" disabled></select></label><label>Период<select id="history-days" aria-label="Период" disabled><option value="1">24 часа</option><option value="7">7 дней</option><option value="30">30 дней</option></select></label><button id="history-refresh" class="button primary" type="button" disabled>Загрузить график</button></div>
       </div>
       <p id="history-status" class="note" role="status">Выбери актив и период, затем загрузи историю CoinGecko.</p>
       <div id="history-data" hidden>
