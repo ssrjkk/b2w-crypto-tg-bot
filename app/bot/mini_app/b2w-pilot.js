@@ -37,6 +37,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function endSession(status){
     ++generation;clearTimeout(expiryTimer);accessToken=null;expiry=0;locked=false;
     for(const id of ['market-items','watch-items','alerts-items','position-items','history-items','activity-items','operation-items'])$(id).replaceChildren();
+    $('market-health').textContent='Проверяем источник цен…';
     $('total-value').textContent='—';$('portfolio-note').textContent='';
     operationAttempt=null;resetShare();$('operation-form').reset();$('operations-panel').open=false;
     $('operation-summary').textContent='';$('operation-days').value='30';
@@ -344,8 +345,13 @@ window.addEventListener('DOMContentLoaded', () => {
     if(!quiet&&view===target)notice('Загружаем…');
     try{
       if(target==='market'){
-        const [market,watch]=await Promise.allSettled([request('/market'),request('/watchlist')]);
+        const [market,watch,health]=await Promise.allSettled([request('/market'),request('/watchlist'),request('/status')]);
         if(!latest())return;
+        const state=health.status==='fulfilled'?health.value:null;
+        const states={not_started:'Воркер ещё не запущен.',running:'Воркер работает.',no_recent_completed_cycle:'Нет недавнего завершённого цикла.'};
+        $('market-health').textContent=state
+          ? (states[state.worker_state]||'Состояние неизвестно.')+' Свежие котировки: '+state.fresh_assets+' из '+state.total_assets+'.'+(state.last_cycle_at?' Последний цикл: '+date(state.last_cycle_at)+'.':'')
+          : 'Состояние источника недоступно.';
         if(market.status==='fulfilled')showMarket(market.value);else placeholder($('market-items'),'Цены недоступны.');
         if(watch.status==='fulfilled')showWatch(watch.value);else placeholder($('watch-items'),'Избранное недоступно.');
         const err=market.status==='rejected'?market.reason:watch.status==='rejected'?watch.reason:null;
