@@ -151,6 +151,7 @@ try:
             store.ingest_quote("ETH", Decimal("3214"), stamp + n * 4, int(time.time()))
             page.goto(base + "/mini-app/")
             expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            expect(page.locator("#market-health")).to_contain_text("Свежие котировки:")
             expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
             assert page.locator(".b2w-mark").evaluate(
                 "(img) => img.complete && img.naturalWidth > 0"
