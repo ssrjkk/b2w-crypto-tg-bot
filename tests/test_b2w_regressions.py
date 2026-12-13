@@ -102,9 +102,7 @@ def test_market_health_requires_session_and_does_not_leak_queue(tmp_path):
     token = "999999:offline-regression-fixture"
     now = 1800000000
     db = str(tmp_path / "pilot.sqlite3")
-    config = Config(
-        True, db, token, "offline-regression-secret-not-for-live-use", frozenset({101})
-    )
+    config = Config(True, db, token, "offline-regression-secret-not-for-live-use", frozenset({101}))
     fields = {"auth_date": str(now), "user": json.dumps({"id": 101})}
     payload = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     key = hmac.digest(b"WebAppData", token.encode(), "sha256")
