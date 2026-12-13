@@ -4,7 +4,7 @@
 
 B2W Crypto is a personal market monitor named after the [B2W Telegram channel](https://t.me/b2wshitpost).
 
-- [Public website](https://ssrjkk.github.io/b2w-crypto-tg-bot/): an interactive demo with sample data, not a live trading product.
+- [Public website](https://ssrjkk.github.io/b2w-crypto-tg-bot/): a read-only market desk with on-demand CoinGecko quotes, search, browser-local favorites, a USD converter and clearly separated educational demos. Not a trading product.
 - [Private pilot](docs/pilot-deployment.md): Telegram Mini App with BTC/ETH watchlist, locally collected price history, threshold alerts, and manual portfolio with CSV import/export and a journal.
 - [Release checklist](docs/release-checklist.md): implemented work, outstanding validation, and intentionally separate legacy modules.
 
@@ -12,7 +12,7 @@ The legacy trading, wallet, payments and airdrop prototypes in this repository a
 
 ## Screenshots
 
-The Pages demo and the private Mini App share the same typography and B2W mark.
+The public market desk and private Mini App share the same typography and B2W mark. Screenshots below predate the editorial market desk redesign.
 The Mini App screenshot was captured from a local test session, not a live bot.
 
 | Pages (desktop) | Pages (mobile) | Mini App (local pilot) |
@@ -52,7 +52,7 @@ app/
 ## Running the pilot
 
 Follow the [pilot runbook](docs/pilot-deployment.md) for the API, worker and
-Telegram configuration. GitHub Pages serves the demo only.
+Telegram configuration. GitHub Pages serves the public market desk and educational demos only; it never hosts private pilot accounts.
 
 ## Quick Start (legacy, local only)
 
