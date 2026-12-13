@@ -210,3 +210,15 @@ body { background:var(--paper); }
 .wallet-panel button:disabled { opacity:.55; cursor:default; }
 .wallet-panel :focus-visible { outline-color:var(--lime); }
 @media(max-width:720px) { .wallet-lab { grid-template-columns:1fr; } }
+
+/* Private workspace / portability and data hygiene. */
+.workspace-backup { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); align-items:start; gap:clamp(1rem,4vw,3rem); padding-block:clamp(1.5rem,4vw,3rem); border-bottom:1px solid var(--line); }
+.workspace-panel { min-width:0; background:var(--sheet); border:1px solid var(--line); border-left:4px solid var(--lime); padding:clamp(.9rem,3vw,1.4rem); }
+.workspace-panel .actions { flex-wrap:wrap; gap:.55rem; margin:.5rem 0 1rem; }
+.workspace-panel button { font:inherit; min-height:44px; cursor:pointer; }
+.workspace-panel button:disabled { opacity:.6; cursor:default; }
+.workspace-file { display:grid; gap:.55rem; font-size:.84rem; margin:1rem 0; }
+.workspace-file input { width:100%; min-width:0; font:inherit; border:1px dashed var(--line); padding:.5rem; }
+.workspace-file input::file-selector-button { border:1px solid var(--line); background:var(--paper); color:var(--ink); min-height:36px; margin-right:.5rem; cursor:pointer; }
+#workspace-preview { border:1px solid var(--line); padding:.8rem; margin-block:.7rem; }
+@media(max-width:720px) { .workspace-backup { grid-template-columns:1fr; } }
