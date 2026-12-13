@@ -479,6 +479,51 @@ try:
             opened.goto(base + "/mini-app/?view=journal")
             expect(opened.locator(f"#alert-{alert_id}")).to_be_focused()
             linked.close()
+        # Separate account/session fixture for an actual post-commit response loss.
+        recovery = browser.new_context(viewport={"width": 390, "height": 850})
+        recovery.add_init_script(
+            "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(202)) + "}};"
+        )
+        recovery.route(
+            "**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort()
+        )
+        page = recovery.new_page()
+        page.goto(base + "/mini-app/?view=journal")
+        expect(page.locator("#operations-panel")).to_be_visible()
+        operations_url = base + "/api/pilot/operations"
+        committed = []
+
+        def lose_receipt(route):
+            if route.request.method == "POST":
+                response = route.fetch()
+                assert response.status == 201
+                committed.append(response.json()["id"])
+                route.abort()
+            else:
+                route.continue_()
+
+        page.route(operations_url, lose_receipt)
+        page.get_by_label("Объём записи").fill("0.125")
+        page.get_by_label("Цена единицы, USD").fill("111")
+        page.get_by_role("button", name="Записать операцию").click()
+        expect(page.locator("#notice")).to_contain_text("Нет связи")
+        assert len(committed) == 1
+        key = page.evaluate("sessionStorage.getItem('b2w-pilot-pending-operation-v1')")
+        assert key and store.operation_attempt(202, key) == committed[0]
+        page.unroute(operations_url, lose_receipt)
+        page.reload()
+        expect(page.locator("#operation-recovery")).to_be_visible()
+        page.get_by_role("button", name="Проверить сохранение").click()
+        expect(page.locator("#operation-recovery")).to_be_hidden()
+        assert page.evaluate("sessionStorage.getItem('b2w-pilot-pending-operation-v1')") is None
+        # The same values can now intentionally be recorded as a distinct operation.
+        page.get_by_label("Объём записи").fill("0.125")
+        page.get_by_label("Цена единицы, USD").fill("111")
+        page.get_by_role("button", name="Записать операцию").click()
+        expect(page.locator("#notice")).to_have_text("Операция записана.")
+        rows = page.locator("#operation-items li").filter(has_text="0.125 × 111 USD")
+        expect(rows).to_have_count(2)
+        recovery.close()
         browser.close()
 finally:
     server.should_exit = True
