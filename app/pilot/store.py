@@ -187,6 +187,30 @@ class Store:
             ).fetchone()
         return int(row["user_id"]) if row else None
 
+    def market_status(self, now: int) -> dict:
+        """Participant-safe health summary; no account or delivery queue data."""
+        with self._connection() as con:
+            con.execute("BEGIN")
+            worker = con.execute(
+                "SELECT cycle_finished_at FROM worker_health WHERE id=1"
+            ).fetchone()
+            quotes = dict(con.execute("SELECT symbol, observed_at FROM quotes"))
+        finished = worker["cycle_finished_at"] if worker else None
+        return {
+            "worker_state": (
+                "not_started"
+                if worker is None
+                else (
+                    "running"
+                    if finished is not None and is_fresh(finished, now)
+                    else "no_recent_completed_cycle"
+                )
+            ),
+            "last_cycle_at": finished,
+            "fresh_assets": sum(is_fresh(quotes.get(symbol, 0), now) for symbol in SYMBOLS),
+            "total_assets": len(SYMBOLS),
+        }
+
     def market(self, now: int) -> list[dict]:
         with self._connection() as con:
             quotes = {row["symbol"]: row for row in con.execute("SELECT * FROM quotes")}
