@@ -1,10 +1,13 @@
 """Regression checks for malformed IDs and dependency metadata drift."""
 
+import tomllib
 from decimal import Decimal
 from pathlib import Path
-import tomllib
 
 import pytest
+from fastapi.testclient import TestClient
+
+from app.pilot.server import Config, create_app
 
 from app.pilot.store import MissingAlert, Store
 
@@ -39,3 +42,23 @@ def test_dependency_metadata_matches_ci():
 
     assert set(project["dependencies"]) == requirements("requirements.txt")
     assert set(project["optional-dependencies"]["dev"]) == requirements("requirements-dev.txt")
+
+
+def test_mini_app_asset_and_security_headers(tmp_path):
+    config = Config(False, str(tmp_path / "disabled.db"), "", "", frozenset())
+    with TestClient(create_app(config)) as client:
+        page = client.get("/mini-app/")
+        assert page.status_code == 200
+        policy = page.headers["content-security-policy"]
+        assert "script-src 'self' https://telegram.org;" in policy
+        assert "frame-ancestors 'self' https://web.telegram.org" in policy
+        assert 'src="/mini-app/assets/b2w-pilot.js"' in page.text
+        assert "<script>" not in page.text
+        asset = client.get("/mini-app/assets/b2w-pilot.js")
+        assert asset.status_code == 200
+        assert "javascript" in asset.headers["content-type"]
+        assert asset.headers["x-content-type-options"] == "nosniff"
+        assert client.get("/mini-app/assets/unknown.js").status_code == 404
+        response = client.get("/api/pilot/market")
+        assert response.status_code == 503
+        assert response.headers["cache-control"] == "no-store"
