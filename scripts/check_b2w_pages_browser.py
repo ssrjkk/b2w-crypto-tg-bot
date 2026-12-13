@@ -152,6 +152,35 @@ def check(browser, url, width):
     expect(page.locator("#local-portfolio-rows")).to_contain_text("Добавь первую позицию")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert len(calls) == 3
+    history_calls = []
+
+    def history_fixture(route):
+        history_calls.append(route.request.url)
+        stamp = int(time.time() * 1000)
+        route.fulfill(
+            json={"prices": [[stamp - 3600000, 100], [stamp - 1800000, 90], [stamp, 110]]},
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.coingecko.com/api/v3/coins/*/market_chart?*", history_fixture)
+    page.get_by_label("Актив графика").select_option("bitcoin")
+    page.get_by_label("Период", exact=True).select_option("7")
+    assert not history_calls
+    page.get_by_role("button", name="Загрузить график").click()
+    expect(page.locator("#history-data")).to_be_visible()
+    expect(page.locator("#history-last")).to_contain_text("110")
+    expect(page.locator("#history-change")).to_contain_text("+10")
+    expect(page.locator("#history-chart-desc")).to_contain_text("3 наблюдений")
+    assert len(history_calls) == 1
+    page.get_by_label("Актив графика").select_option("ethereum")
+    expect(page.locator("#history-data")).to_be_hidden()
+    page.get_by_role("button", name="Загрузить график").click()
+    expect(page.locator("#history-status")).to_contain_text("Лимит запросов")
+    assert len(history_calls) == 1
+    page.get_by_label("Актив графика").select_option("bitcoin")
+    expect(page.locator("#history-data")).to_be_visible()
+    assert len(history_calls) == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
