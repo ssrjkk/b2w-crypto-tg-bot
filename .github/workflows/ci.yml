@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, master]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -57,6 +61,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      - name: Check JavaScript syntax
+        run: |
+          node --check docs/assets/b2w-demo.js
+          node --check docs/assets/b2w-market.js
+          node --check docs/assets/b2w-wallet.js
+          node --check app/bot/mini_app/b2w-pilot.js
       - name: Install browser test dependencies
         run: python -m pip install -r requirements.txt playwright==1.66.0
       - name: Check ${{ matrix.target }} without external calls
