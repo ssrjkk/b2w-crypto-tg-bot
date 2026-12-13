@@ -326,3 +326,10 @@ body { background:var(--paper); }
  .history-inspector { grid-template-columns:1fr; }
  .history-inspector output { text-align:left; grid-row:3; }
 }
+
+/* Explicit opt-in refresh: separate status from quote freshness. */
+.market-auto { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem 1rem; border-block:1px solid #565b4d; padding:.45rem 0; margin:.8rem 0; }
+.market-auto label { display:flex; gap:.5rem; align-items:center; min-height:44px; font-size:.87rem; cursor:pointer; }
+.market-auto input { width:18px; height:18px; accent-color:var(--lime); }
+.market-auto .note { margin:0; }
+@media(max-width:480px) { .market-auto { align-items:flex-start; flex-direction:column; gap:0; } }
