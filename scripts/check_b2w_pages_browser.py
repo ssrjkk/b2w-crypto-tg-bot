@@ -264,6 +264,24 @@ def check(browser, url, width):
     expect(page.locator("#history-last")).to_contain_text("110")
     expect(page.locator("#history-change")).to_contain_text("+10")
     expect(page.locator("#history-chart-desc")).to_contain_text("3 наблюдений")
+    point = page.get_by_role("slider", name="Точка на графике")
+    expect(point).to_have_value("2")
+    expect(page.locator("#history-point-value")).to_contain_text("110")
+    point.focus()
+    point.press("Home")
+    expect(point).to_have_value("0")
+    expect(page.locator("#history-point-value")).to_contain_text("100")
+    point.press("ArrowRight")
+    expect(point).to_have_value("1")
+    expect(page.locator("#history-point-value")).to_contain_text("90")
+    with page.expect_download() as history_export:
+        page.get_by_role("button", name="Скачать историю CSV").click()
+    assert history_export.value.suggested_filename == "b2w-bitcoin-7d.csv"
+    lines = history_export.value.path().read_text().splitlines()
+    assert lines[0] == "timestamp_utc,price_usd"
+    assert [line.split(",")[1] for line in lines[1:]] == ["100", "90", "110"]
+    assert all(line.split(",")[0].endswith("Z") for line in lines[1:])
+
     assert len(history_calls) == 1
     page.get_by_label("Актив графика").select_option("ethereum")
     expect(page.locator("#history-data")).to_be_hidden()
@@ -429,6 +447,27 @@ def check(browser, url, width):
     expect(page.locator("#allocation-data")).to_be_hidden()
     expect(page.locator("#local-return")).to_have_text("—")
     expect(page.locator("#local-basis")).to_contain_text("140")
+    context.route(
+        "https://api.coingecko.com/api/v3/simple/price?*",
+        lambda route: route.fulfill(
+            body=" " * 65537,
+            headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+        ),
+    )
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("Источник недоступен")
+    expect(page.locator("#local-total")).to_have_text("—")
+    page.clock.fast_forward(31_000)
+    context.route(
+        "https://api.coingecko.com/api/v3/coins/*/market_chart?*",
+        lambda route: route.fulfill(
+            body=" " * 1048577,
+            headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+        ),
+    )
+    page.get_by_role("button", name="Загрузить график").click()
+    expect(page.locator("#history-status")).to_contain_text("История недоступна")
+    expect(page.locator("#history-data")).to_be_hidden()
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
@@ -454,7 +493,7 @@ def main():
                     page = no_js.new_page()
                     page.goto(url)
                     expect(page.get_by_role("heading", level=1)).to_have_text("Цены криптовалют, портфель и алерты")
-                    expect(page.get_by_role("slider")).to_be_disabled()
+                    expect(page.locator("#threshold")).to_be_disabled()
                     expect(
                         page.get_by_text("Без JavaScript показан исходный пример.")
                     ).to_be_visible()
