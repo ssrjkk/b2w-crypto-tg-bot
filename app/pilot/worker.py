@@ -79,6 +79,9 @@ def _fresh(observed_at: int, now: int) -> bool:
 
 
 def _read_feed(response: httpx.Response) -> bytes:
+    # Request identity encoding and refuse unexpected compression before decoding.
+    if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+        raise ValueError("Unexpected pilot response encoding")
     body = bytearray()
     for chunk in response.iter_bytes(chunk_size=4096):
         if len(body) + len(chunk) > _MAX_FEED_BYTES:
@@ -171,25 +174,25 @@ def _send(
     if alert_url:
         body["reply_markup"] = {"inline_keyboard": [[{"text": "Открыть алерт", "url": alert_url}]]}
     try:
-        response = http.post(
+        with http.stream(
+            "POST",
             f"{TELEGRAM_BOT_URL}/bot{token}/sendMessage",
             json=body,
+            headers={"Accept-Encoding": "identity"},
             follow_redirects=False,
-        )
-    except httpx.RequestError:
-        # In particular, the server may have sent the alert before a read timeout.
-        # Never log the exception or its request URL: the path contains the bot token.
+        ) as response:
+            if 400 <= response.status_code < 500 and response.status_code != 408:
+                LOG.warning("Pilot Telegram rejected send with HTTP %d", response.status_code)
+                return "failed"
+            if not response.is_success:
+                LOG.warning("Pilot Telegram send outcome is unknown (HTTP %d)", response.status_code)
+                return None
+            raw = _read_feed(response)
+        body = json.loads(raw)
+    except (httpx.RequestError, ValueError, RecursionError):
+        # The server may have sent the alert even if its response was unusable.
+        # Never log request URLs or exceptions: the path contains the bot token.
         LOG.warning("Pilot Telegram send outcome is unknown")
-        return None
-    if 400 <= response.status_code < 500 and response.status_code != 408:
-        LOG.warning("Pilot Telegram rejected send with HTTP %d", response.status_code)
-        return "failed"
-    if not response.is_success:
-        LOG.warning("Pilot Telegram send outcome is unknown (HTTP %d)", response.status_code)
-        return None
-    try:
-        body = response.json()
-    except (ValueError, RecursionError):
         return None
     if isinstance(body, dict) and body.get("ok") is True:
         return "sent"
