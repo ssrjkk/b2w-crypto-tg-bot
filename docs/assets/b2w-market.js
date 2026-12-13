@@ -26,9 +26,114 @@
         positions.set(row.id,{quantity:row.quantity,cost:row.cost});
     }
   } catch {}
+  const workspaceKey='b2w-workspace-v1';
+  let workspacePreview=null, fileGeneration=0;
+  function snapshot(){
+    return {version:1,favorites:[...favorites],positions:[...positions].map(([id,row])=>({id,...row})),
+      alerts:localAlerts.map(({id,asset,direction,threshold,hit})=>({id,asset,direction,threshold,hit}))};
+  }
+  const supported=id=>assets.some(a=>a[0]===id);
+  function validateWorkspace(data){
+    if(!data||data.version!==1||!Array.isArray(data.favorites)||!Array.isArray(data.positions)||!Array.isArray(data.alerts)
+      ||data.favorites.length>assets.length||data.positions.length>assets.length||data.alerts.length>20)throw Error('Неподдерживаемый формат копии.');
+    const fav=new Set(),pos=new Map(),rules=[],ids=new Set();
+    for(const id of data.favorites){
+      if(!supported(id)||fav.has(id))throw Error('Некорректное избранное.');
+      fav.add(id);
+    }
+    for(const p of data.positions){
+      if(!p||!supported(p.id)||pos.has(p.id)||!validAmount(p.quantity)||!validAmount(p.cost,true))throw Error('Некорректная позиция.');
+      pos.set(p.id,{quantity:p.quantity,cost:p.cost});
+    }
+    for(const a of data.alerts){
+      if(!a||typeof a.id!=='string'||!/^\d{1,16}-\d{1,10}$/.test(a.id)||ids.has(a.id)
+        ||!supported(a.asset)||!['above','below'].includes(a.direction)||!validAmount(a.threshold))throw Error('Некорректное ценовое правило.');
+      let hit=null;
+      if(a.hit!==null){
+        if(!a.hit||!Number.isSafeInteger(a.hit.at)||a.hit.at<=0||a.hit.at>Date.now()+30000
+          ||typeof a.hit.price!=='number'||!Number.isFinite(a.hit.price)||a.hit.price<=0||a.hit.price>1e12
+          ||!(a.direction==='above'?a.hit.price>=Number(a.threshold):a.hit.price<=Number(a.threshold)))throw Error('Некорректное событие сигнала.');
+        hit={at:a.hit.at,price:a.hit.price};
+      }
+      ids.add(a.id);rules.push({id:a.id,asset:a.asset,direction:a.direction,threshold:a.threshold,hit,baseline:null});
+    }
+    return {fav,pos,rules};
+  }
+  function adoptWorkspace(state){
+    favorites=state.fav;
+    positions.clear();for(const [id,p] of state.pos)positions.set(id,p);
+    localAlerts=state.rules;
+  }
+  function persistWorkspace(){
+    try{
+      localStorage.setItem(workspaceKey,JSON.stringify(snapshot()));
+      for(const key of [storageKey,portfolioKey,alertKey])localStorage.removeItem(key);
+      return true;
+    }catch{return false;}
+  }
+  function discardPreview(){
+    ++fileGeneration;workspacePreview=null;$('workspace-preview').hidden=true;
+    $('workspace-apply').disabled=true;$('workspace-file').value='';
+  }
+  function initWorkspace(){
+    try{
+      const raw=localStorage.getItem(workspaceKey);
+      if(raw!==null)adoptWorkspace(validateWorkspace(JSON.parse(raw)));
+      else if(favorites.size||positions.size||localAlerts.length)persistWorkspace();
+    }catch{
+      $('workspace-status').textContent='Сохранённую копию не удалось прочитать. Можно восстановить данные из JSON.';
+    }
+    for(const id of ['workspace-export','workspace-clear','workspace-file'])$(id).disabled=false;
+    $('workspace-export').addEventListener('click',()=>{
+      const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob),link=node('a','');
+      link.href=url;link.download='b2w-workspace.json';document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      $('workspace-status').textContent='Копия подготовлена. Храни файл приватно.';
+    });
+    $('workspace-file').addEventListener('change',async()=>{
+      const file=$('workspace-file').files[0],ticket=++fileGeneration;
+      workspacePreview=null;$('workspace-preview').hidden=true;$('workspace-apply').disabled=true;
+      if(!file)return;
+      try{
+        if(file.size>32768)throw Error('Размер копии не должен превышать 32 КБ.');
+        const raw=await file.text();
+        if(ticket!==fileGeneration)return;
+        workspacePreview=validateWorkspace(JSON.parse(raw));
+        $('workspace-summary').textContent='Избранное: '+workspacePreview.fav.size+' · позиции: '+workspacePreview.pos.size+' · правила: '+workspacePreview.rules.length+'.';
+        $('workspace-preview').hidden=false;$('workspace-apply').disabled=false;
+        $('workspace-status').textContent='Проверь состав копии перед заменой.';
+      }catch(err){
+        if(ticket!==fileGeneration)return;
+        $('workspace-status').textContent='Импорт отклонён: '+(err instanceof SyntaxError?'некорректный JSON.':err.message);
+      }
+    });
+    $('workspace-cancel').addEventListener('click',()=>{discardPreview();$('workspace-status').textContent='Импорт отменён.';});
+    $('workspace-apply').addEventListener('click',()=>{
+      if(!workspacePreview)return;
+      adoptWorkspace(workspacePreview);discardPreview();
+      const saved=persistWorkspace();render();
+      $('workspace-status').textContent=saved?'Рабочая копия восстановлена.':'Копия восстановлена только в этой вкладке: запись в хранилище не подтверждена.';
+    });
+    $('workspace-clear').addEventListener('click',()=>{
+      if(!window.confirm('Удалить избранное, портфель и все локальные ценовые правила B2W?'))return;
+      favorites.clear();positions.clear();localAlerts=[];discardPreview();
+      const saved=persistWorkspace();render();
+      $('workspace-status').textContent=saved?'Локальные записи очищены.':'Записи очищены в этой вкладке; очистка хранилища не подтверждена.';
+    });
+    window.addEventListener('storage',event=>{
+      if(event.key!==workspaceKey&&event.key!==null)return;
+      try{
+        const raw=localStorage.getItem(workspaceKey);
+        adoptWorkspace(raw===null?{fav:new Set(),pos:new Map(),rules:[]}:validateWorkspace(JSON.parse(raw)));
+        discardPreview();render();
+        $('workspace-status').textContent='Рабочая копия обновлена из другой вкладки.';
+      }catch{$('workspace-status').textContent='Не удалось прочитать изменение другой вкладки.';}
+    });
+  }
   function savePositions() {
     try {
-      localStorage.setItem(portfolioKey,JSON.stringify([...positions].map(([id,row])=>({id,...row}))));
+      if(!persistWorkspace())throw Error('storage');
       $('local-portfolio-status').textContent='Сохранено в этом браузере.';
     } catch {
       $('local-portfolio-status').textContent='Хранилище недоступно. Записи сохраняются только до закрытия вкладки.';
@@ -96,7 +201,7 @@
   }catch{}
   function saveAlerts(message) {
     try {
-      localStorage.setItem(alertKey,JSON.stringify(localAlerts.map(({id,asset,direction,threshold,hit})=>({id,asset,direction,threshold,hit}))));
+      if(!persistWorkspace())throw Error('storage');
       $('local-alert-status').textContent=message+' Сохранено в браузере.';
     }catch{
       $('local-alert-status').textContent=message+' Хранилище недоступно: правило действует только в этой вкладке.';
@@ -175,7 +280,7 @@
       star.type='button';star.setAttribute('aria-label',symbol+' в избранном');star.setAttribute('aria-pressed',String(favorites.has(id)));
       star.addEventListener('click',()=>{
         if(favorites.has(id))favorites.delete(id);else favorites.add(id);
-        try{localStorage.setItem(storageKey,JSON.stringify([...favorites]));}catch{}
+        if(!persistWorkspace())$('workspace-status').textContent='Избранное изменено только в этой вкладке: запись не подтверждена.';
         render();
         const replacement=[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===symbol+' в избранном');
         (replacement||$('favorites-only')).focus();
@@ -337,5 +442,6 @@
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
   setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
+  initWorkspace();
   render();
 })();
