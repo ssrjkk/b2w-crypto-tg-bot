@@ -254,3 +254,34 @@ body { background:var(--paper); }
  .editorial-section-head .editorial-cutout { width:min(88%,250px); }
 }
 @media(prefers-reduced-motion:reduce) { .editorial-cutout img { transition:none; } }
+
+/* Real portfolio analytics / editorial data strip. */
+.portfolio-totals { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.portfolio-totals output { font-size:clamp(1.2rem,2.7vw,2.25rem); }
+#local-pnl[data-sign="positive"] { color:#39611a; }
+#local-pnl[data-sign="negative"] { color:#a13527; }
+.allocation-panel { display:grid; grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr); gap:1.2rem; padding:clamp(.9rem,3vw,1.4rem); border:1px solid var(--line); background:var(--sheet); margin:1rem 0; }
+.allocation-panel h3 { font:650 1.4rem/1.25 var(--b2w-heading); margin:.3rem 0; }
+.allocation-panel .kicker { color:var(--focus); }
+.allocation-bar { display:flex; height:24px; border:1px solid var(--ink); overflow:hidden; }
+.allocation-segment { flex-basis:0; min-width:0; background:var(--asset-color); }
+.allocation-legend { list-style:none; padding:0; margin:.7rem 0 0; display:grid; gap:.4rem; }
+.allocation-legend li { display:grid; grid-template-columns:12px 3.5rem minmax(0,1fr) minmax(2.8rem,auto); align-items:center; gap:.55rem; font-size:.8rem; font-variant-numeric:tabular-nums; }
+.allocation-legend li>span:nth-child(3) { overflow-wrap:anywhere; }
+.allocation-ratio { text-align:right; font-weight:700; }
+.allocation-swatch { width:12px; height:12px; border:1px solid var(--ink); background:var(--asset-color); }
+[data-asset="0"] { --asset-color:#c7fc09; }
+[data-asset="1"] { --asset-color:#545e41; }
+[data-asset="2"] { --asset-color:#ad9c63; }
+[data-asset="3"] { --asset-color:#547791; }
+[data-asset="4"] { --asset-color:#a64e3d; }
+[data-asset="5"] { --asset-color:#8a83a5; }
+[data-asset="6"] { --asset-color:#d9b871; }
+[data-asset="7"] { --asset-color:#22251c; }
+#local-portfolio-rows td:last-child { white-space:nowrap; }
+#local-portfolio-rows td:last-child button+button { margin-left:.35rem; }
+@media(max-width:720px) {
+ .portfolio-totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .allocation-panel { grid-template-columns:1fr; gap:.65rem; }
+ .allocation-legend li { gap:.35rem; }
+}
