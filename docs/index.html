@@ -44,13 +44,14 @@
     <div class="intro">
       <p class="issue">B2W CRYPTO</p>
       <h1 id="headline">Цены криптовалют, портфель и алерты</h1>
-      <p class="lead">Смотри цены BTC, ETH и ещё шести криптовалют, анализируй графики, считай прибыль и убыток по своим позициям. Настраивай ценовые алерты в браузере. Регистрация не нужна.</p><p class="hero-disclosure note">Котировки обновляются по кнопке. Алерты сайта работают в открытой вкладке; уведомления Telegram — в закрытой тестовой версии.</p>
+      <p class="lead">Смотри цены BTC, ETH и ещё шести криптовалют, анализируй графики, считай прибыль и убыток по своим позициям. Настраивай ценовые алерты в браузере. Регистрация не нужна.</p><p class="hero-disclosure note">Котировки обновляются по кнопке или автоматически раз в минуту, если включить эту опцию. Алерты сайта работают в открытой вкладке; уведомления Telegram — в закрытой тестовой версии.</p>
       <div class="actions"><a class="button primary" href="#market">Смотреть котировки <span aria-hidden="true">→</span></a><a class="text-link" href="#local-portfolio">Добавить позиции</a><a class="text-link" href="#threshold">Проверить сигнал</a><a class="text-link" href="https://t.me/b2wshitpost">Канал B2W ↗</a></div>
     </div>
     <figure class="hero-art"><img src="assets/b2w-collage.svg" width="760" height="510" alt="Коллаж B2W: газетная вырезка, ретро-терминал с графиком, монета Bitcoin и кислотно-зелёный стикер"><figcaption><span>Иллюстрация, не рыночные данные</span><span>BY SSRJKK</span></figcaption></figure>
   </section>
   <section id="market" class="market-desk" aria-labelledby="market-heading">
-    <div class="desk-head"><div><p class="kicker">01 / Рынок</p><h2 id="market-heading">Котировки криптовалют</h2><p class="note">8 активов · USD · источник CoinGecko. Запрос выполняется только по твоему действию, без ключей и аккаунта.</p></div><button id="market-refresh" class="button primary" type="button" disabled>Обновить котировки ↻</button><figure class="editorial-cutout market-cutout" data-art="market"><img src="assets/editorial/market.svg" width="640" height="260" alt="" decoding="async" loading="lazy"><figcaption>Нью-Йоркская биржа</figcaption></figure></div>
+    <div class="desk-head"><div><p class="kicker">01 / Рынок</p><h2 id="market-heading">Котировки криптовалют</h2><p class="note">8 активов · USD · источник CoinGecko. Обновление вручную или по твоему разрешению раз в минуту, без ключей и аккаунта.</p></div><button id="market-refresh" class="button primary" type="button" disabled>Обновить котировки ↻</button><figure class="editorial-cutout market-cutout" data-art="market"><img src="assets/editorial/market.svg" width="640" height="260" alt="" decoding="async" loading="lazy"><figcaption>Нью-Йоркская биржа</figcaption></figure></div>
+    <div class="market-auto"><label><input id="market-auto" type="checkbox" disabled> Автообновление раз в минуту</label><p id="market-auto-status" class="note">Выключено. Котировки запрашиваются вручную.</p></div>
     <p id="market-status" class="note" role="status">Котировки ещё не запрошены. Нажми «Обновить котировки», чтобы обратиться к внешнему источнику.</p>
     <div class="market-tools">
       <label>Поиск актива<input id="market-search" placeholder="BTC, Ethereum, SOL…" type="search" maxlength="80" disabled></label>
@@ -100,7 +101,7 @@
       <button id="local-alert-add" type="submit" class="button primary" disabled>Создать правило</button>
     </form>
     <p id="local-alert-status" class="note" role="status"></p>
-    <div class="alert-guide"><figure class="editorial-cutout " data-art="alerts"><img src="assets/editorial/alerts.svg" width="440" height="240" alt="" decoding="async" loading="lazy"><figcaption>История телеграфа</figcaption></figure><p class="note">До 20 локальных правил. Первое наблюдение задаёт исходный уровень; пропущенные или устаревшие цены не вызывают сигнал. Работает только в открытой вкладке при ручном обновлении рынка. Без фонового мониторинга, push и Telegram-доставки.</p></div>
+    <div class="alert-guide"><figure class="editorial-cutout " data-art="alerts"><img src="assets/editorial/alerts.svg" width="440" height="240" alt="" decoding="async" loading="lazy"><figcaption>История телеграфа</figcaption></figure><p class="note">До 20 локальных правил. Первое наблюдение задаёт исходный уровень; пропущенные или устаревшие цены не вызывают сигнал. Работает при обновлении рынка в открытой вкладке. Для автоматической проверки включи автообновление; когда вкладка скрыта, запросы приостанавливаются. Без фонового мониторинга, push и Telegram-доставки.</p></div>
     <div class="market-table-wrap" tabindex="0" role="region" aria-label="Локальные сигналы"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Условие</th><th scope="col">Статус</th><th scope="col">Событие</th><th scope="col">Действия</th></tr></thead><tbody id="local-alert-rows"><tr><td colspan="5">Для сигналов нужен JavaScript.</td></tr></tbody></table></div>
     <div class="actions"><a class="text-link" href="#market">Обновить рынок ↑</a><a class="text-link" href="#pilot">О Telegram-алертах ↓</a></div>
   </section>
