@@ -27,11 +27,11 @@ SOURCES = {
 # Independent public archive; used when Wikimedia is unavailable.
 LOC_SOURCES = {
     "market": "https://tile.loc.gov/storage-services/service/pnp/gsc/5a30000/5a30000/5a30032r.jpg",
-    "history": "https://cdn.loc.gov/service/pnp/ds/06700/06719r.jpg",
-    "portfolio": "https://cdn.loc.gov/service/pnp/cph/3a00000/3a09000/3a09300/3a09325r.jpg",
-    "alerts": "https://cdn.loc.gov/service/pnp/ppmsca/34300/34371r.jpg",
+    "history": "https://tile.loc.gov/storage-services/service/pnp/ds/06700/06719r.jpg",
+    "portfolio": "https://tile.loc.gov/storage-services/service/pnp/cph/3a00000/3a09000/3a09300/3a09325r.jpg",
+    "alerts": "https://tile.loc.gov/storage-services/service/pnp/ppmsca/34300/34371r.jpg",
     "workspace": "https://cdn.loc.gov/service/pnp/ppmsca/41500/41590r.jpg",
-    "wallet": "https://cdn.loc.gov/service/pnp/highsm/17900/17910r.jpg",
+    "wallet": "https://tile.loc.gov/storage-services/service/pnp/highsm/17900/17910r.jpg",
 }
 
 
@@ -70,6 +70,9 @@ def build():
         group = root.find(f".//{{{NS}}}g[@id='archive-photo']")
         if group is None:
             raise ValueError("Missing archive photo layer")
+        if group.find(f"{{{NS}}}image") is not None:
+            print("Already embedded:", section)
+            continue
         x, y, w, h = bounds
         try:
             raw = loc_bytes(section) if os.getenv('B2W_ARCHIVE_SOURCE') == 'loc' else source_bytes(name, sha)
