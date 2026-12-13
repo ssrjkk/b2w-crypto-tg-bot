@@ -51,7 +51,8 @@ def _copy_and_check(original: sqlite3.Connection, target: Path, *, restore: bool
                 ).fetchone():
                     snapshot.execute("DELETE FROM worker_health")
                 snapshot.execute(
-                    """UPDATE deliveries SET status='failed', finished_at=?
+                    """UPDATE deliveries SET status=CASE WHEN status='sending' THEN 'unknown' ELSE 'failed' END,
+                    finished_at=?
                     WHERE status IN ('pending', 'sending')""",
                     (int(time.time()),),
                 )
