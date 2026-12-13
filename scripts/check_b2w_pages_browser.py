@@ -468,6 +468,60 @@ def check(browser, url, width):
     page.get_by_role("button", name="Загрузить график").click()
     expect(page.locator("#history-status")).to_contain_text("История недоступна")
     expect(page.locator("#history-data")).to_be_hidden()
+
+    page.reload()
+    auto_calls = []
+    auto_switch = page.get_by_role("checkbox", name="Автообновление раз в минуту")
+    expect(auto_switch).not_to_be_checked()
+    page.clock.fast_forward(61_000)
+    stamp = page.evaluate("Math.floor(Date.now()/1000)")
+
+    def auto_fixture(route):
+        auto_calls.append(route.request.url)
+        count = len(auto_calls)
+        route.fulfill(
+            json={"bitcoin": {"usd": 100 if count == 1 else 110,
+                              "last_updated_at": stamp + count * 60}},
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.coingecko.com/api/v3/simple/price?*", auto_fixture)
+    page.locator("#local-alert-asset").select_option("bitcoin")
+    page.locator("#local-alert-threshold").fill("105")
+    page.get_by_role("button", name="Создать правило").click()
+    auto_switch.check()
+    assert not auto_calls
+    page.clock.fast_forward(61_000)
+    expect(page.locator("#market-status")).to_contain_text("1 из 8")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    assert len(auto_calls) == 1
+
+    # Simulate a favorite change from another tab without resetting the alert baseline.
+    page.evaluate("""() => {
+        const key='b2w-workspace-v1', state=JSON.parse(localStorage.getItem(key));
+        state.favorites=['bitcoin'];localStorage.setItem(key,JSON.stringify(state));
+        window.dispatchEvent(new StorageEvent('storage',{key,newValue:JSON.stringify(state)}));
+    }""")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.evaluate("""() => {
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.clock.fast_forward(61_000)
+    expect(page.locator("#market-auto-status")).to_contain_text("вкладка скрыта")
+    assert len(auto_calls) == 1
+    page.evaluate("""() => {
+        Object.defineProperty(document,'hidden',{configurable:true,value:false});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    assert len(auto_calls) == 2
+    auto_switch.uncheck()
+    page.clock.fast_forward(61_000)
+    assert len(auto_calls) == 2
+    page.reload()
+    expect(auto_switch).not_to_be_checked()
+    assert len(auto_calls) == 2
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
