@@ -168,6 +168,20 @@ def _message(item: dict) -> str:
     )
 
 
+def _retry_delay(response: httpx.Response) -> int | None:
+    limited = json.loads(_read_feed(response))
+    parameters = limited.get("parameters") if isinstance(limited, dict) else None
+    delay = parameters.get("retry_after") if isinstance(parameters, dict) else None
+    if (
+        isinstance(limited, dict)
+        and limited.get("ok") is False
+        and type(delay) is int
+        and 1 <= delay <= 86400
+    ):
+        return delay
+    return None
+
+
 def _send(
     http: httpx.Client, token: str, chat_id: int, text: str, alert_url: str | None = None
 ) -> Literal["sent", "failed", "rejected"] | int | None:
@@ -184,17 +198,7 @@ def _send(
             follow_redirects=False,
         ) as response:
             if response.status_code == 429:
-                limited = json.loads(_read_feed(response))
-                parameters = limited.get("parameters") if isinstance(limited, dict) else None
-                delay = parameters.get("retry_after") if isinstance(parameters, dict) else None
-                if (
-                    isinstance(limited, dict)
-                    and limited.get("ok") is False
-                    and type(delay) is int
-                    and 1 <= delay <= 86400
-                ):
-                    return delay
-                return None
+                return _retry_delay(response)
             if 400 <= response.status_code < 500 and response.status_code != 408:
                 LOG.warning("Pilot Telegram rejected send with HTTP %d", response.status_code)
                 return "rejected" if response.status_code in (400, 403) else "failed"
