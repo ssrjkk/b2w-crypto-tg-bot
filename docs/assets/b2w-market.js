@@ -90,8 +90,9 @@
       status.textContent='Без безопасной блокировки хранилища изменения недоступны. Используй современный браузер через HTTPS.';
       return false;
     }
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
     try{
-      return await navigator.locks.request(workspaceKey,()=>{
+      return await navigator.locks.request(workspaceKey,{signal:controller.signal},()=>{
         const actual=localStorage.getItem(workspaceKey);
         if(actual!==expected){
           readWorkspace(actual);discardPreview();render();
@@ -122,9 +123,9 @@
         return true;
       });
     }catch{
-      status.textContent='Хранилище недоступно. Изменение не сохранено.';
+      status.textContent='Хранилище занято или недоступно. Изменение не сохранено. Повтори позже.';
       return false;
-    }
+    }finally{clearTimeout(timer);}
   }
   function discardPreview(){
     ++fileGeneration;workspacePreview=null;$('workspace-preview').hidden=true;
@@ -319,7 +320,7 @@
         const rearm=node('button','Повторить','portfolio-remove');
         rearm.type='button';rearm.setAttribute('aria-label','Повторить '+description);
         rearm.addEventListener('click',()=>{
-          void saveAlerts(()=>{a.hit=null;a.baseline=baselineFor(a);},'Правило снова активно.').then(()=>$('local-alert-asset').focus());
+          void saveAlerts(()=>{const rule=localAlerts.find(x=>x.id===a.id);if(rule){rule.hit=null;rule.baseline=baselineFor(rule);}},'Правило снова активно.').then(()=>$('local-alert-asset').focus());
         });cell.append(rearm);
       }
       const remove=node('button','Удалить','portfolio-remove');
