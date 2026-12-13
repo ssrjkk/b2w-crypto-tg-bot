@@ -351,6 +351,18 @@ try:
                 "px: local API + signed fixture + quote chart + alerts + portfolio CSV export/import and journal",
                 flush=True,
             )
+            with page.expect_response(
+                lambda r: r.url.endswith("/api/pilot/session") and r.request.method == "DELETE"
+            ) as logout:
+                page.get_by_role("button", name="Завершить сессию").click()
+            assert logout.value.status == 200
+            expect(page.get_by_role("heading", name="Сессия завершена")).to_be_visible()
+            expect(page.locator("#pilot")).to_be_hidden()
+            assert page.locator("#position-items").count() == 1
+            expect(page.locator("#position-items")).to_be_empty()
+            page.get_by_role("button", name="Повторить").click()
+            expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            assert not failures, failures
             ctx.close()
             alert_id = store.alerts(uid)[0]["id"]
             linked = browser.new_context(viewport={"width": width, "height": 850})
