@@ -11,12 +11,18 @@
   const storageKey = 'b2w-market-favorites-v1';
   const money = new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD',maximumFractionDigits:8});
   const percent = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2,signDisplay:'exceptZero'});
-  let favorites = new Set(), quotes = new Map(), lastAttempt = 0, busy = false, failed = false;
+  let favorites = new Set(), quotes = new Map(), lastAttempt = -Infinity, busy = false, failed = false;
+  let retryAfter = 0;
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)||'[]');
     if(Array.isArray(saved)) favorites = new Set(saved.filter(id=>assets.some(a=>a[0]===id)));
   } catch {}
-  const fresh = q => q && q.at <= Date.now()+30000 && Date.now()-q.at <= 300000;
+  const fresh = q => Boolean(q && !failed && !q.missing && q.at <= Date.now()+30000 && Date.now()-q.at <= 300000);
+  const changes = id => fresh(quotes.get(id)) ? quotes.get(id).change : null;
+  function updateStatus() {
+    if (busy || failed || !quotes.size) return;
+    $('market-status').textContent='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'. Обновление вручную.';
+  }
   function node(tag,value,cls) {
     const n = document.createElement(tag); n.textContent = value;
     if(cls) n.className=cls; return n;
@@ -24,9 +30,11 @@
   function render() {
     const query = $('market-search').value.trim().toLowerCase();
     let list = assets.filter(a=>(!$('favorites-only').checked||favorites.has(a[0])) && a.join(' ').toLowerCase().includes(query));
-    if($('market-sort').value==='change') list.sort((a,b)=>(quotes.get(b[0])?.change??-Infinity)-(quotes.get(a[0])?.change??-Infinity));
+    if($('market-sort').value==='change') list.sort((a,b)=>(changes(b[0])??-Infinity)-(changes(a[0])??-Infinity));
     if($('market-sort').value==='name') list.sort((a,b)=>a[2].localeCompare(b[2]));
-    const rows=$('market-rows'); rows.replaceChildren();
+    const rows=$('market-rows');
+    const focusLabel=rows.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
+    rows.replaceChildren();
     if(!list.length){const tr=document.createElement('tr'),td=node('td','Ничего не найдено.');td.colSpan=5;tr.append(td);rows.append(tr);}
     for(const [id,symbol,name] of list) {
       const q=quotes.get(id),tr=document.createElement('tr');
@@ -36,7 +44,10 @@
       const price=node('td',q?money.format(q.price):'—');
       const changeCell=node('td',Number.isFinite(change)?percent.format(change)+'%':'—',Number.isFinite(change)?(change<0?'negative':'positive'):'');
       const stamp=node('td',q?(fresh(q)&&!failed?'Свежая':'Устаревшая'):'Нет данных','quote-state');
-      if(q) stamp.append(node('small',new Date(q.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})));
+      if(q) {
+        const stampText=node('small',new Date(q.at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
+        stampText.title=new Date(q.at).toISOString();stamp.append(stampText);
+      }
       const cell=document.createElement('td'),star=node('button',favorites.has(id)?'★':'☆','favorite');
       star.type='button';star.setAttribute('aria-label',symbol+' в избранном');star.setAttribute('aria-pressed',String(favorites.has(id)));
       star.addEventListener('click',()=>{
@@ -48,6 +59,7 @@
       });
       cell.append(star);tr.append(label,price,changeCell,stamp,cell);rows.append(tr);
     }
+    if(focusLabel) [...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focusLabel)?.focus();
     convert();
   }
   function convert() {
@@ -58,28 +70,35 @@
   }
   async function refresh() {
     if(busy)return;
-    if(Date.now()-lastAttempt<30000){$('market-status').textContent='Подождите 30 секунд между запросами.';return;}
-    busy=true;lastAttempt=Date.now();$('market-refresh').disabled=true;
+    if(performance.now()-lastAttempt<30000 || performance.now()<retryAfter){$('market-status').textContent='Лимит запросов. Повторите через '+Math.ceil(Math.max(30000-(performance.now()-lastAttempt),retryAfter-performance.now())/1000)+' сек.';return;}
+    busy=true;lastAttempt=performance.now();$('market-refresh').disabled=true;
     $('market-status').textContent='Запрашиваем CoinGecko…';
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
     try {
       const params=new URLSearchParams({ids:assets.map(a=>a[0]).join(','),vs_currencies:'usd',include_24hr_change:'true',include_last_updated_at:'true'});
       const response=await fetch('https://api.coingecko.com/api/v3/simple/price?'+params,{signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+      if(response.status===429) {
+        const raw=response.headers.get('Retry-After');
+        const seconds=raw && /^\d+$/.test(raw)?Number(raw):60;
+        retryAfter=performance.now()+Math.max(60,Math.min(3600,seconds))*1000;
+      }
       if(!response.ok)throw Error('HTTP '+response.status);
       const data=await response.json(),next=new Map();
       for(const [id] of assets){
         const q=data?.[id],at=q?.last_updated_at*1000;
         if(typeof q?.usd!=='number'||!Number.isFinite(q.usd)||q.usd<=0||q.usd>1e12||!Number.isSafeInteger(q.last_updated_at)||at<=0||at>Date.now()+30000)continue;
         const change=typeof q.usd_24h_change==='number'&&Number.isFinite(q.usd_24h_change)?q.usd_24h_change:null;
+        const previous=quotes.get(id);
+        if(previous && previous.at>at)continue;
         next.set(id,{price:q.usd,change,at});
       }
       if(!next.size)throw Error('No usable quotes');
-      quotes=next;failed=false;
-      $('market-status').textContent='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'. Обновление вручную.';
+      for(const [id,previous] of quotes)if(!next.has(id))next.set(id,{...previous,missing:true});
+      quotes=next;failed=false;retryAfter=0;
     }catch{
       failed=true;$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
     }finally{
-      clearTimeout(timer);busy=false;$('market-refresh').disabled=false;render();
+      clearTimeout(timer);busy=false;$('market-refresh').disabled=false;render();updateStatus();
     }
   }
   for(const id of ['market-search','favorites-only','market-sort','convert-asset','convert-amount']) {
@@ -88,7 +107,7 @@
   }
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('convert-asset').append(option);}
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
-  setInterval(()=>{if(quotes.size&&!document.hidden)render();},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
+  setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
   render();
 })();
