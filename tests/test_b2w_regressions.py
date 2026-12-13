@@ -338,7 +338,7 @@ def test_clock_rollback_reaps_future_delivery_claim(tmp_path):
     assert store.ingest_quote("BTC", Decimal("110"), now + 11, now + 11) == 1
     assert store.claim_delivery(now + 11, frozenset({101})) is not None
     store.reap_uncertain(now)
-    assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
+    assert store.alert_events(101, alert["id"])[0]["status"] == "unknown"
 
 
 def test_portfolio_snapshot_preserves_contract_and_owner_scope(tmp_path):
