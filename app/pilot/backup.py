@@ -39,9 +39,13 @@ def _copy_and_check(original: sqlite3.Connection, target: Path, *, restore: bool
         result = snapshot.execute("PRAGMA quick_check").fetchall()
         if result != [("ok",)]:
             raise ValueError("The SQLite copy failed its consistency check.")
+        if snapshot.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("The SQLite copy contains invalid foreign key references.")
         if restore:
             with snapshot:
                 snapshot.execute("DELETE FROM sessions")
+                # Old prices are not a valid crossing baseline after recovery.
+                snapshot.execute("UPDATE alerts SET baseline=NULL WHERE status='waiting'")
                 if snapshot.execute(
                     "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='worker_health'"
                 ).fetchone():
