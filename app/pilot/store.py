@@ -443,6 +443,8 @@ class Store:
             return self._alert_select(con, user, cur.lastrowid)[0]
 
     def change_alert(self, user: int, item_id: int, operation: str, now: int) -> dict:
+        if not 1 <= item_id <= (1 << 63) - 1:
+            raise MissingAlert
         table = {
             "pause": ("waiting", "paused"),
             "resume": ("paused", "waiting"),
@@ -478,6 +480,8 @@ class Store:
     def edit_alert(
         self, user: int, item_id: int, symbol: str, direction: str, threshold: Decimal, now: int
     ) -> dict:
+        if not 1 <= item_id <= (1 << 63) - 1:
+            raise MissingAlert
         with self._connection(True) as con:
             alert = con.execute(
                 "SELECT status FROM alerts WHERE id=? AND user_id=?", (item_id, user)
@@ -502,6 +506,8 @@ class Store:
             return self._alert_select(con, user, item_id)[0]
 
     def delete_alert(self, user: int, item_id: int) -> None:
+        if not 1 <= item_id <= (1 << 63) - 1:
+            raise MissingAlert
         with self._connection(True) as con:
             in_flight = con.execute(
                 """SELECT 1 FROM deliveries d JOIN alerts a ON a.id=d.alert_id
@@ -515,6 +521,8 @@ class Store:
                 raise MissingAlert
 
     def alert_events(self, user: int, item_id: int) -> list[dict]:
+        if not 1 <= item_id <= (1 << 63) - 1:
+            raise MissingAlert
         with self._connection() as con:
             if not self._alert_select(con, user, item_id):
                 raise MissingAlert
