@@ -64,8 +64,10 @@
       </div>
       <p id="history-status" class="note" role="status">Выбери актив и период, затем загрузи историю CoinGecko.</p>
       <div id="history-data" hidden>
-        <div class="history-metrics"><div><span>Последняя точка</span><strong id="history-last">—</strong></div><div><span>Изменение за выборку</span><strong id="history-change">—</strong></div><div><span>Диапазон цен</span><strong id="history-range">—</strong></div></div>
-        <svg id="history-chart" viewBox="0 0 640 220" role="img" aria-labelledby="history-chart-title history-chart-desc"><title id="history-chart-title">История цены</title><desc id="history-chart-desc"></desc><path class="history-grid" d="M12 20H628M12 80H628M12 140H628M12 200H628"/><path id="history-fill" class="history-fill"/><polyline id="history-line" class="history-line" fill="none"/></svg>
+        <div class="history-metrics"><div><span>Последняя цена</span><strong id="history-last">—</strong></div><div><span>Изменение за период наблюдений</span><strong id="history-change">—</strong></div><div><span>Диапазон цен</span><strong id="history-range">—</strong></div></div>
+        <svg id="history-chart" viewBox="0 0 640 220" role="img" aria-labelledby="history-chart-title history-chart-desc"><title id="history-chart-title">История цены</title><desc id="history-chart-desc"></desc><path class="history-grid" d="M12 20H628M12 80H628M12 140H628M12 200H628"/><path id="history-fill" class="history-fill"/><polyline id="history-line" class="history-line" fill="none"/><line id="history-cursor" class="history-cursor" x1="12" x2="12" y1="20" y2="200"/><circle id="history-dot" class="history-dot" cx="12" cy="110" r="5"/></svg>
+        <div class="history-inspector"><label for="history-point">Точка на графике</label><input id="history-point" type="range" min="0" max="1" value="1" step="1" aria-describedby="history-point-value"><output id="history-point-value" for="history-point">—</output></div>
+        <div class="history-actions"><button type="button" id="history-export" class="portfolio-remove">Скачать историю CSV</button><span class="note">Дата UTC и цена USD для каждой точки.</span></div>
         <div class="history-axis"><span id="history-from"></span><span id="history-through"></span></div>
         <p class="note">Исторические наблюдения, не свечи и не поток сделок. Интервалы определяет поставщик; промежутки между точками не означают исполненные сделки.</p>
       </div>
