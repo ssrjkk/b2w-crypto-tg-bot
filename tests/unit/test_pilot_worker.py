@@ -253,3 +253,38 @@ def test_oversized_feed_is_closed_without_using_partial_quotes():
         assert worker.poll_quotes(http, clock) == ()
     assert stream.closed
     assert stream.chunks == worker._MAX_FEED_BYTES // 4096 + 1
+
+
+@pytest.mark.parametrize("encoding", [None, "gzip", "br"])
+def test_unusable_delivery_body_is_closed_without_retry(encoding):
+    class DeliveryBody(httpx.SyncByteStream):
+        closed = False
+        chunks = 0
+
+        def __iter__(self):
+            for _ in range(100):
+                self.chunks += 1
+                yield b" " * 4096
+
+        def close(self):
+            self.closed = True
+
+    stream = DeliveryBody()
+    store = FakeStore([item(), item(4)])
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.host)
+        if request.url.host == COINGECKO:
+            return httpx.Response(200, json={})
+        assert request.headers["Accept-Encoding"] == "identity"
+        headers = {"Content-Encoding": encoding} if encoding else {}
+        return httpx.Response(200, headers=headers, stream=stream)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        worker.run_cycle(store, http, CONFIG, clock)
+    assert calls == [COINGECKO, TELEGRAM]
+    assert store.finished == []
+    assert store.rows == [item(4)]
+    assert stream.closed
+    assert stream.chunks == (0 if encoding else worker._MAX_FEED_BYTES // 4096 + 1)
