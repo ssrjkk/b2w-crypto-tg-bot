@@ -300,7 +300,13 @@
     for(const [id,symbol,name] of list) {
       const q=quotes.get(id),tr=document.createElement('tr');
       const label=document.createElement('th');label.scope='row';
-      label.append(node('strong',symbol),node('span',name,'asset-name'));
+      const chartLink=node('button',symbol,'market-asset-link');chartLink.type='button';
+      chartLink.setAttribute('aria-label','Открыть график '+symbol);
+      chartLink.addEventListener('click',()=>{
+        $('history-asset').value=id;selectHistory();
+        $('history-asset').focus();
+      });
+      label.append(chartLink,node('span',name,'asset-name'));
       const change=q?.change;
       const price=node('td',q?money.format(q.price):'—');
       const changeCell=node('td',Number.isFinite(change)?percent.format(change)+'%':'—',Number.isFinite(change)?(change<0?'negative':'positive'):'');
