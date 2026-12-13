@@ -5,7 +5,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import base64
 import json
+import xml.etree.ElementTree as ET
 import os
 import time
 
@@ -103,12 +105,23 @@ def check(browser, url, width):
         ("#workspace", "workspace"),
         ("#wallet", "wallet"),
     ]:
+        asset = ROOT / "docs" / "assets" / "editorial" / f"{art}.svg"
+        svg = ET.fromstring(asset.read_text(encoding="utf-8"))
+        photo = svg.find(".//{http://www.w3.org/2000/svg}image")
+        assert photo is not None, f"{art}: missing real archive photograph"
+        prefix, encoded = photo.attrib["href"].split(",", 1)
+        assert prefix == "data:image/jpeg;base64"
+        raw = base64.b64decode(encoded, validate=True)
+        assert raw.startswith(b"\xff\xd8") and raw.endswith(b"\xff\xd9")
+        assert 1000 <= len(raw) <= 150_000
         graphic = page.locator(f'{section} [data-art="{art}"] img')
         expect(graphic).to_be_visible()
         graphic.scroll_into_view_if_needed()
         expect(graphic).to_have_js_property("complete", True)
         assert graphic.evaluate("(img) => img.naturalWidth > 0")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if target := os.getenv("B2W_TEST_SCREENSHOTS"):
+        page.screenshot(path=Path(target) / f"b2w-editorial-{width}.png", full_page=True)
     page.locator("#market-refresh").scroll_into_view_if_needed()
     expect(page.locator("#market-rows tr")).to_have_count(8)
     page.get_by_label("Поиск актива").fill("solana")
