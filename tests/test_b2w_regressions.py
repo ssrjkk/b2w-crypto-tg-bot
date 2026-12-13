@@ -342,6 +342,7 @@ def test_clock_rollback_reaps_future_delivery_claim(tmp_path):
     store.reap_uncertain(now)
     assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
 
+
 def test_portfolio_snapshot_preserves_contract_and_owner_scope(tmp_path):
     now = 1800000000
     store = Store(tmp_path / "pilot.sqlite3")
