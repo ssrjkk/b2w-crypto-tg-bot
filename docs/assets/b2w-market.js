@@ -76,6 +76,80 @@
     const n = document.createElement(tag); n.textContent = value;
     if(cls) n.className=cls; return n;
   }
+  const alertKey='b2w-local-alerts-v1';
+  let localAlerts=[];
+  try {
+    const saved=JSON.parse(localStorage.getItem(alertKey)||'[]');
+    if(Array.isArray(saved)) {
+      const seen=new Set();
+      for(const a of saved.slice(0,20)) {
+        if(!a||typeof a.id!=='string'||!/^\d+-\d+$/.test(a.id)||seen.has(a.id)
+          ||!assets.some(x=>x[0]===a.asset)||!['above','below'].includes(a.direction)
+          ||!validAmount(a.threshold))continue;
+        seen.add(a.id);
+        const hit=a.hit&&Number.isSafeInteger(a.hit.at)&&a.hit.at>0&&a.hit.at<=Date.now()+30000
+          &&typeof a.hit.price==='number'&&Number.isFinite(a.hit.price)&&a.hit.price>0&&a.hit.price<=1e12
+          ?{at:a.hit.at,price:a.hit.price}:null;
+        localAlerts.push({id:a.id,asset:a.asset,direction:a.direction,threshold:a.threshold,hit,baseline:null});
+      }
+    }
+  }catch{}
+  function saveAlerts(message) {
+    try {
+      localStorage.setItem(alertKey,JSON.stringify(localAlerts.map(({id,asset,direction,threshold,hit})=>({id,asset,direction,threshold,hit}))));
+      $('local-alert-status').textContent=message+' Сохранено в браузере.';
+    }catch{
+      $('local-alert-status').textContent=message+' Хранилище недоступно: правило действует только в этой вкладке.';
+    }
+  }
+  const onSide=(a,price)=>a.direction==='above'?price>=Number(a.threshold):price<=Number(a.threshold);
+  function baselineFor(a) {
+    const q=quotes.get(a.asset);
+    return fresh(q)?{at:q.at,side:onSide(a,q.price)}:null;
+  }
+  function checkAlerts() {
+    let hits=0;
+    for(const a of localAlerts){
+      if(a.hit)continue;
+      const q=quotes.get(a.asset);
+      if(!fresh(q)){a.baseline=null;continue;}
+      const side=onSide(a,q.price),prev=a.baseline;
+      if(prev&&q.at<=prev.at)continue;
+      if(prev&&!prev.side&&side&&q.at-prev.at<=300000){
+        a.hit={at:q.at,price:q.price};a.baseline=null;hits++;
+      }else a.baseline={at:q.at,side};
+    }
+    if(hits)saveAlerts('Новые пересечения: '+hits+'.');
+  }
+  function renderAlerts(){
+    const rows=$('local-alert-rows');
+    const focused=rows.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
+    rows.replaceChildren();
+    for(const a of localAlerts){
+      const symbol=assets.find(x=>x[0]===a.asset)[1];
+      const tr=document.createElement('tr'),label=node('th',symbol);label.scope='row';
+      const cell=document.createElement('td');
+      const description=symbol+' '+(a.direction==='above'?'выше ':'ниже ')+a.threshold+' ('+a.id+')';
+      if(a.hit){
+        const rearm=node('button','Повторить','portfolio-remove');
+        rearm.type='button';rearm.setAttribute('aria-label','Повторить '+description);
+        rearm.addEventListener('click',()=>{
+          a.hit=null;a.baseline=baselineFor(a);saveAlerts('Правило снова активно.');renderAlerts();$('local-alert-asset').focus();
+        });cell.append(rearm);
+      }
+      const remove=node('button','Удалить','portfolio-remove');
+      remove.type='button';remove.setAttribute('aria-label','Удалить правило '+description);
+      remove.addEventListener('click',()=>{
+        localAlerts=localAlerts.filter(x=>x.id!==a.id);saveAlerts('Правило удалено.');renderAlerts();$('local-alert-asset').focus();
+      });cell.append(remove);
+      tr.append(label,node('td',(a.direction==='above'?'≥ ':'≤ ')+money.format(Number(a.threshold))),
+        node('td',a.hit?'Сработало':a.baseline&&fresh(quotes.get(a.asset))?'Ожидает пересечения':'Ожидает наблюдения'),
+        node('td',a.hit?money.format(a.hit.price)+' · '+new Date(a.hit.at).toLocaleString('ru-RU'):'—'),cell);
+      rows.append(tr);
+    }
+    if(!localAlerts.length){const tr=document.createElement('tr'),td=node('td','Нет ценовых правил.');td.colSpan=5;tr.append(td);rows.append(tr);}
+    if(focused)[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focused)?.focus();
+  }
   function render() {
     const query = $('market-search').value.trim().toLowerCase();
     let list = assets.filter(a=>(!$('favorites-only').checked||favorites.has(a[0])) && a.join(' ').toLowerCase().includes(query));
@@ -111,6 +185,7 @@
     if(focusLabel) [...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focusLabel)?.focus();
     convert();
     renderPortfolio();
+    renderAlerts();
   }
   function convert() {
     const q=quotes.get($('convert-asset').value),raw=$('convert-amount').value;
@@ -217,9 +292,9 @@
       }
       if(!next.size)throw Error('No usable quotes');
       for(const [id,previous] of quotes)if(!next.has(id))next.set(id,{...previous,missing:true});
-      quotes=next;failed=false;retryAfter=0;
+      quotes=next;failed=false;retryAfter=0;checkAlerts();
     }catch{
-      failed=true;$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
+      failed=true;checkAlerts();$('market-status').textContent='Источник недоступен. Сохранённые в этой вкладке котировки помечены устаревшими. Повторите позже.';
     }finally{
       clearTimeout(timer);busy=false;$('market-refresh').disabled=false;$('history-refresh').disabled=false;render();updateStatus();
     }
@@ -246,6 +321,19 @@
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('history-asset').append(option);}
   for(const id of ['history-asset','history-days']){$(id).disabled=false;$(id).addEventListener('change',selectHistory);}
   $('history-refresh').disabled=false;$('history-refresh').addEventListener('click',refreshHistory);
+  for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('local-alert-asset').append(option);}
+  for(const id of ['local-alert-asset','local-alert-direction','local-alert-threshold','local-alert-add'])$(id).disabled=false;
+  $('local-alert-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const asset=$('local-alert-asset').value,direction=$('local-alert-direction').value,threshold=$('local-alert-threshold').value.trim().replace(',','.');
+    if(!assets.some(x=>x[0]===asset)||!['above','below'].includes(direction)||!validAmount(threshold)){
+      $('local-alert-status').textContent='Укажи положительный порог до 1 млрд с точностью до 8 знаков.';return;
+    }
+    if(localAlerts.length>=20){$('local-alert-status').textContent='Достигнут лимит 20 правил.';return;}
+    let id;do{id=Date.now()+'-'+Math.floor(Math.random()*1e9);}while(localAlerts.some(a=>a.id===id));
+    const a={id,asset,direction,threshold,hit:null,baseline:null};
+    a.baseline=baselineFor(a);localAlerts.push(a);saveAlerts('Правило создано.');renderAlerts();
+  });
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
   setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
