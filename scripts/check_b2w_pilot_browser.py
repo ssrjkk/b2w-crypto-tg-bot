@@ -265,7 +265,7 @@ try:
               };
             }""")
             page.get_by_role("button", name="Скачать карточку PNG").click()
-            page.wait_for_function("window.pendingPng instanceof Blob")
+            page.wait_for_function("() => window.pendingPng instanceof Blob")
             toggle.uncheck()
             without_amount = canvas.evaluate("(c) => c.toDataURL()")
             assert with_amount != without_amount
