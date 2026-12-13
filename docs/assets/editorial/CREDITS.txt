@@ -32,3 +32,24 @@ https://creativecommons.org/publicdomain/zero/1.0/
 These are editorial metaphors, not live quotes, investment endorsements,
 or images of the user's own assets. No Pinterest/Wikimedia network requests
 are needed to view the site. US public domain status may differ elsewhere.
+
+Alternative archival selection (Library of Congress, no known restrictions on
+publication in the catalog; use subject to the individual item rights notes).
+These are candidates for the alternate asset build, not proof of import:
+
+MARKET — New York Stock Exchange. Trading floor VI, 1955.
+https://www.loc.gov/pictures/item/2018727891/
+HISTORY — Automatic ticker apparatus, New York Stock Exchange. Central control station.
+https://www.loc.gov/pictures/item/2013647237/
+PORTFOLIO — Library of Congress catalogers at their desks.
+https://www.loc.gov/pictures/item/2011648356/
+ALERTS — Original four operators of the U.S. Military Telegraph Corps.
+https://www.loc.gov/pictures/item/2011647929/
+WORKSPACE — Thomas J. O'Halloran, Medlars - new computer to keep medical information, 1964.
+https://www.loc.gov/pictures/item/2016646491/
+WEB3 — Carol M. Highsmith, School computer lab, 1980s.
+https://www.loc.gov/pictures/item/2011636104/
+
+The asset build reports the input hash. If an archive fails, the original
+vector artwork is retained. The read-only build creates an artifact; it
+does not publish or write to main automatically.
