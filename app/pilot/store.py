@@ -329,6 +329,14 @@ class Store:
         with self._connection() as con:
             return self._operations(con, user)
 
+    def operation_attempt(self, user: int, request_id: str) -> int | None:
+        with self._connection() as con:
+            row = con.execute(
+                "SELECT id FROM operations WHERE user_id=? AND request_id=?",
+                (user, request_id),
+            ).fetchone()
+        return int(row["id"]) if row else None
+
     def add_operation(self, user: int, request_id: str, fields: tuple[str, ...]) -> int:
         with self._connection(True) as con:
             prior = con.execute(
