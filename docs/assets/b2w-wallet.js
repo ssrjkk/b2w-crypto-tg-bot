@@ -21,23 +21,35 @@
     }finally{clearTimeout(timer);}
   }
   function clear(message){
-    ++epoch;connected=false;account=null;requestingPermission=false;
+    ++epoch;connected=false;account=null;requestingPermission=false;unbind();
     $('wallet-address').textContent='—';$('wallet-balance').textContent='—';
     $('wallet-status').textContent=message;
     $('wallet-connect').disabled=false;$('wallet-refresh').disabled=true;$('wallet-disconnect').disabled=true;
   }
-  function changed(){
-    if(requestingPermission)return; // Account permission may itself emit accountsChanged; revalidate after it resolves.
-    if(connected||$('wallet-connect').disabled)clear('Кошелёк или сеть изменились. Подключись заново для проверки.');
+  let listeners=[];
+  function unbind(){
+    const old=provider;
+    provider=null;
+    for(const [event,handler] of listeners){
+      try{old?.removeListener?.(event,handler);}catch{}
+    }
+    listeners=[];
   }
   function bind(next){
     if(provider===next)return;
-    if(provider&&typeof provider.removeListener==='function'){
-      for(const event of ['accountsChanged','chainChanged','disconnect'])provider.removeListener(event,changed);
-    }
+    unbind();
     provider=next;
-    if(typeof provider.on==='function'){
-      for(const event of ['accountsChanged','chainChanged','disconnect'])provider.on(event,changed);
+    if(typeof next.on==='function'){
+      for(const event of ['accountsChanged','chainChanged','disconnect']){
+        const handler=()=>{
+          if(provider!==next)return;
+          // Only accountsChanged can be a normal side effect of permission.
+          if(event==='accountsChanged'&&requestingPermission)return;
+          if(connected||$('wallet-connect').disabled)
+            clear('Кошелёк или сеть изменились. Подключись заново для проверки.');
+        };
+        listeners.push([event,handler]);next.on(event,handler);
+      }
     }
   }
   async function readBalance(requestAccounts){
@@ -47,7 +59,7 @@
     $('wallet-balance').textContent='—';$('wallet-status').textContent='Проверяем сеть и баланс…';
     try{
       const p=provider;
-      if(!p||typeof p.request!=='function')throw Error('provider');
+      if(!p||p!==window.ethereum||typeof p.request!=='function')throw Error('provider');
       const firstChain=await rpc(p,'eth_chainId');
       if(ticket!==epoch)return;
       if(firstChain!==chain){clear('Выбери Base Sepolia (84532) в кошельке вручную. Основная сеть не поддерживается.');return;}
@@ -65,7 +77,7 @@
       if(ticket!==epoch)return;
       const [finalChain,finalAccounts]=await Promise.all([rpc(p,'eth_chainId'),rpc(p,'eth_accounts')]);
       if(ticket!==epoch)return;
-      if(finalChain!==chain||!Array.isArray(finalAccounts)||!address(finalAccounts[0])||finalAccounts[0].toLowerCase()!==selected.toLowerCase()){
+      if(p!==window.ethereum||finalChain!==chain||!Array.isArray(finalAccounts)||!address(finalAccounts[0])||finalAccounts[0].toLowerCase()!==selected.toLowerCase()){
         clear('Сеть или аккаунт изменились во время запроса.');return;
       }
       if(!quantity(balance))throw Error('balance');
