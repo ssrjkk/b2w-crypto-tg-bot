@@ -360,8 +360,27 @@ try:
             expect(page.locator("#pilot")).to_be_hidden()
             assert page.locator("#position-items").count() == 1
             expect(page.locator("#position-items")).to_be_empty()
+            expect(page.locator("#operation-items")).to_be_empty()
+            expect(page.locator("#share-hint")).to_be_empty()
+            expect(page.locator("#operation-summary")).to_be_empty()
             page.get_by_role("button", name="Повторить").click()
             expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
+            logout_url = base + "/api/pilot/session"
+
+            def failed_logout(route):
+                if route.request.method == "DELETE":
+                    route.abort()
+                else:
+                    route.continue_()
+
+            page.route(logout_url, failed_logout)
+            page.get_by_role("button", name="Завершить сессию").click()
+            expect(page.get_by_role("heading", name="Локальная сессия закрыта")).to_be_visible()
+            expect(page.locator("#gate-text")).to_contain_text("Серверный отзыв не подтверждён")
+            expect(page.locator("#pilot")).to_be_hidden()
+            expect(page.locator("#market-items")).to_be_empty()
+            expect(page.locator("#position-items")).to_be_empty()
+            page.unroute(logout_url, failed_logout)
             assert not failures, failures
             ctx.close()
             alert_id = store.alerts(uid)[0]["id"]
