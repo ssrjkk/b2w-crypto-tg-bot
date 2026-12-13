@@ -133,8 +133,8 @@ def check(browser, url, width):
     page.locator("#convert-amount").fill("2")
     expect(page.locator("#convert-result")).to_contain_text("200")
     page.locator("#local-asset").select_option("bitcoin")
-    page.locator("#local-quantity").fill("2")
-    page.locator("#local-cost").fill("80")
+    page.locator("#local-quantity").fill("2,0")
+    page.locator("#local-cost").fill("80,00")
     page.get_by_role("button", name="Сохранить позицию").click()
     expect(page.locator("#local-total")).to_contain_text("200")
     expect(page.locator("#local-pnl")).to_contain_text("40")
@@ -177,10 +177,10 @@ def check(browser, url, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert len(calls) == 3
     history_calls = []
+    stamp = page.evaluate("Date.now()")
 
     def history_fixture(route):
         history_calls.append(route.request.url)
-        stamp = int(time.time() * 1000)
         route.fulfill(
             json={"prices": [[stamp - 3600000, 100], [stamp - 1800000, 90], [stamp, 110]]},
             headers={"Access-Control-Allow-Origin": "*"},
@@ -188,7 +188,7 @@ def check(browser, url, width):
 
     context.route("https://api.coingecko.com/api/v3/coins/*/market_chart?*", history_fixture)
     page.get_by_label("Актив графика").select_option("bitcoin")
-    page.get_by_label("Период", exact=True).select_option("7")
+    page.get_by_role("combobox", name="Период", exact=True).select_option("7")
     assert not history_calls
     page.get_by_role("button", name="Загрузить график").click()
     expect(page.locator("#history-data")).to_be_visible()
@@ -250,6 +250,13 @@ def check(browser, url, width):
     page.evaluate("() => {window.walletChain='0x2105';walletListeners.chainChanged('0x2105')}")
     expect(page.locator("#wallet-balance")).to_have_text("—")
     expect(page.locator("#wallet-refresh")).to_be_disabled()
+    page.evaluate("() => {window.walletChain='0x14a34';window.ethereum.request=()=>new Promise(()=>{})}")
+    page.get_by_role("button", name="Подключить тестовый кошелёк").click()
+    expect(page.locator("#wallet-status")).to_contain_text("Проверяем сеть")
+    page.clock.fast_forward(16_000)
+    expect(page.locator("#wallet-status")).to_contain_text("не ответил вовремя")
+    expect(page.locator("#wallet-connect")).to_be_enabled()
+    expect(page.locator("#wallet-balance")).to_have_text("—")
     assert set(page.evaluate("walletCalls")) <= {
         "eth_chainId", "eth_requestAccounts", "eth_accounts", "eth_getBalance"
     }
