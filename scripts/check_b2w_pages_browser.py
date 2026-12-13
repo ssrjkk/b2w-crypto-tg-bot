@@ -394,6 +394,36 @@ def check(browser, url, width):
     page.evaluate("() => {window.walletChain='0x2105';walletListeners.chainChanged('0x2105')}")
     expect(page.locator("#wallet-balance")).to_have_text("—")
     expect(page.locator("#wallet-refresh")).to_be_disabled()
+    # A network change during account permission invalidates that in-flight result.
+    page.evaluate("""() => {
+        walletChain='0x14a34';
+        window.originalWalletRequest=ethereum.request;
+        ethereum.request=({method,params})=>{
+            if(method==='eth_requestAccounts')return new Promise(resolve=>{window.resolveWallet=resolve;});
+            return originalWalletRequest({method,params});
+        };
+    }""")
+    page.get_by_role("button", name="Подключить тестовый кошелёк").click()
+    page.wait_for_function("typeof window.resolveWallet === 'function'")
+    page.evaluate("""() => {
+        walletChain='0x2105';
+        walletListeners.chainChanged(walletChain);
+        resolveWallet([walletAccount]);
+    }""")
+    expect(page.locator("#wallet-connect")).to_be_enabled()
+    expect(page.locator("#wallet-address")).to_have_text("—")
+    expect(page.locator("#wallet-balance")).to_have_text("—")
+    assert page.evaluate("Object.keys(walletListeners).length") == 0
+
+    page.evaluate("""() => {
+        walletChain='0x14a34';ethereum.request=originalWalletRequest;
+    }""")
+    page.get_by_role("button", name="Подключить тестовый кошелёк").click()
+    expect(page.locator("#wallet-balance")).to_have_text("1 ETH (testnet)")
+    page.evaluate("() => {window.ethereum={...ethereum}}")
+    page.get_by_role("button", name="Обновить баланс").click()
+    expect(page.locator("#wallet-address")).to_have_text("—")
+    expect(page.locator("#wallet-connect")).to_be_enabled()
     page.evaluate("() => {window.walletChain='0x14a34';window.ethereum.request=()=>new Promise(()=>{})}")
     page.get_by_role("button", name="Подключить тестовый кошелёк").click()
     expect(page.locator("#wallet-status")).to_contain_text("Проверяем сеть")
