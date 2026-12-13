@@ -252,9 +252,7 @@ def test_pilot_processes_agree_on_valid_configuration(pilot_env):
     assert api.bot_token == sender.token == commands.token == "999999:offline-fixture"
 
 
-@pytest.mark.parametrize(
-    "raw", ["101,,202", "101,", "+101", "1_01", "١٠١", ",".join(["101"] * 51)]
-)
+@pytest.mark.parametrize("raw", ["101,,202", "101,", "+101", "1_01", "١٠١", ",".join(["101"] * 51)])
 def test_all_processes_reject_malformed_allowlist(pilot_env, monkeypatch, raw):
     monkeypatch.setenv("B2W_PILOT_TELEGRAM_IDS", raw)
     env = dict(pilot_env, B2W_PILOT_TELEGRAM_IDS=raw)
