@@ -601,7 +601,6 @@ def delete_position(symbol: Symbol, request: Request, uid: int = Depends(own_use
     return store.portfolio(uid, stamp)
 
 
-
 class PilotBodyLimit:
     """Bound actual body bytes, including chunked requests without Content-Length."""
 
