@@ -41,7 +41,7 @@ def test_backup_reopens_data_and_restore_invalidates_sessions_and_queued_deliver
     assert restored.session_user("session-digest", now + 60) is None
     assert store.session_user("session-digest", now + 60) == 101
     assert restored.claim_delivery(now + 61, frozenset({101, 202, 303})) is None
-    for uid, status in ((101, "sent"), (202, "failed"), (303, "failed")):
+    for uid, status in ((101, "sent"), (202, "unknown"), (303, "failed")):
         item = restored.alerts(uid)[0]["id"]
         assert restored.alert_events(uid, item)[0]["status"] == status
 
