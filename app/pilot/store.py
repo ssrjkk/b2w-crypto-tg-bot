@@ -586,6 +586,14 @@ class Store:
             previous = con.execute(
                 "SELECT observed_at FROM quotes WHERE symbol=?", (symbol,)
             ).fetchone()
+            if previous and previous["observed_at"] > now:
+                # Clock correction: do not let a future observation block the feed
+                # indefinitely or serve as the baseline for a new alert.
+                con.execute("DELETE FROM quote_history WHERE symbol=? AND observed_at>?", (symbol, now))
+                con.execute(
+                    "UPDATE alerts SET baseline=NULL WHERE symbol=? AND status='waiting'", (symbol,)
+                )
+                previous = None
             if previous and previous["observed_at"] >= observed_at:
                 return 0
             con.execute(
@@ -662,6 +670,6 @@ class Store:
     def reap_uncertain(self, now: int) -> None:
         with self._connection(True) as con:
             con.execute(
-                "UPDATE deliveries SET status='failed',finished_at=? WHERE status='sending' AND claimed_at<=?",
-                (now, now - MAX_QUOTE_AGE),
+                "UPDATE deliveries SET status='failed',finished_at=? WHERE status='sending' AND (claimed_at<=? OR claimed_at>?)",
+                (now, now - MAX_QUOTE_AGE, now),
             )
