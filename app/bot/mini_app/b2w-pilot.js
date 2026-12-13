@@ -238,7 +238,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     return dl;
   }
-  const labels={waiting:'Ожидает',paused:'На паузе',triggered:'Сработал',pending:'В очереди',sent:'Доставлено',failed:'Не доставлено'};
+  const labels={waiting:'Ожидает',paused:'На паузе',triggered:'Сработал',pending:'В очереди',sent:'Доставлено',failed:'Доставка не подтверждена',unknown:'Результат доставки неизвестен'};
   function showAlerts(data){
     const box=$('alerts-items');box.replaceChildren();
     const rows=items(data).filter(x=>hasSymbol(x.symbol)&&Number.isSafeInteger(x.id)&&x.id>0);
