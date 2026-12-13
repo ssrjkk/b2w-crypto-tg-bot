@@ -83,23 +83,26 @@ window.addEventListener('DOMContentLoaded', () => {
     try{
       response=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
     }catch{
+      clearTimeout(timer);active.signal.removeEventListener('abort',abort);
       throw new RequestError(0,'Нет связи с сервисом или истекло время ожидания. Проверьте подключение и повторите.');
+    }
+    try{
+      if(csv&&response.ok&&response.headers.get('Content-Type')?.startsWith('text/csv')){
+        const blob=await response.blob();
+        if(token!==accessToken)throw new RequestError(401,message(401));
+        return blob;
+      }
+      const json=await response.json().catch(()=>null);
+      if(!session&&token!==accessToken)throw new RequestError(401,message(401));
+      if(!response.ok){
+        if(!session&&(response.status===401||response.status===403))endSession(response.status);
+        throw new RequestError(response.status,message(response.status,json?.detail));
+      }
+      if(!json||typeof json!=='object')throw new RequestError(0,'Сервис вернул неожиданный ответ. Повторите загрузку.');
+      return json;
     }finally{
       clearTimeout(timer);active.signal.removeEventListener('abort',abort);
     }
-    if(csv&&response.ok&&response.headers.get('Content-Type')?.startsWith('text/csv')){
-      const blob=await response.blob();
-      if(token!==accessToken)throw new RequestError(401,message(401));
-      return blob;
-    }
-    const json=await response.json().catch(()=>null);
-    if(!session&&token!==accessToken)throw new RequestError(401,message(401));
-    if(!response.ok){
-      if(!session&&(response.status===401||response.status===403))endSession(response.status);
-      throw new RequestError(response.status,message(response.status,json?.detail));
-    }
-    if(!json||typeof json!=='object')throw new RequestError(0,'Сервис вернул неожиданный ответ. Повторите загрузку.');
-    return json;
   }
   function items(o){return Array.isArray(o?.items)?o.items:[];}
   function hasSymbol(v){return symbols.includes(v);}
