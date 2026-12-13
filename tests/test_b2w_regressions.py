@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.pilot.server import Config, create_app, telegram_user
-from app.pilot.store import MissingAlert, Store
+from app.pilot.store import MissingAlert, Store, bounded_decimal, number_text
 
 
 @pytest.mark.parametrize("item_id", [0, -1, 2**63, 10**100])
@@ -134,3 +134,10 @@ def test_market_health_requires_session_and_does_not_leak_queue(tmp_path):
             "total_assets": 2,
         }
         assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("raw", ["0E+999999999", "-0E+999999999", "0.00000000"])
+def test_zero_amount_is_canonical_before_serialization(raw):
+    assert number_text(bounded_decimal(raw, zero=True)) == "0"
+    with pytest.raises(ValueError):
+        bounded_decimal(raw)
