@@ -615,6 +615,67 @@ def check(browser, url, width):
     context.close()
 
 
+def check_workspace_conflicts(browser, url):
+    context = browser.new_context()
+    context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+    first = context.new_page()
+    first.goto(url)
+    seed = {
+        "version": 1,
+        "favorites": ["bitcoin"],
+        "positions": [{"id": "ethereum", "quantity": "2", "cost": "50"}],
+        "alerts": [{
+            "id": "123-456", "asset": "bitcoin", "direction": "above",
+            "threshold": "100", "hit": {"at": 8640000000000, "price": 110},
+        }],
+    }
+    first.evaluate("state => localStorage.setItem('b2w-workspace-v1', JSON.stringify(state))", seed)
+    first.reload()
+    expect(first.locator("#local-basis")).to_contain_text("100")
+    expect(first.locator("#local-alert-rows")).to_contain_text("проверь часы")
+    second = context.new_page()
+    second.goto(url)
+    expect(second.locator("#local-basis")).to_contain_text("100")
+    # Queue two writes from the same revision behind a real cross-tab Web Lock.
+    first.evaluate("""() => {
+        navigator.locks.request('b2w-workspace-v1', () => new Promise(resolve => {
+            window.releaseWorkspace = resolve;
+        }));
+    }""")
+    first.wait_for_function("typeof window.releaseWorkspace === 'function'")
+    first.get_by_role("button", name="SOL в избранном").evaluate("(el) => el.click()")
+    second.locator("#local-asset").select_option("bitcoin")
+    second.locator("#local-quantity").fill("1")
+    second.locator("#local-cost").fill("80")
+    second.locator("#local-portfolio-form").evaluate("(el) => el.requestSubmit()")
+    first.evaluate("window.releaseWorkspace()")
+    expect(second.locator("#local-portfolio-status")).to_contain_text("другой вкладке")
+    expect(second.locator("#local-basis")).to_contain_text("100")
+    second.locator("#local-portfolio-form").evaluate("(el) => el.requestSubmit()")
+    expect(second.locator("#local-basis")).to_contain_text("180")
+    result = second.evaluate("JSON.parse(localStorage.getItem('b2w-workspace-v1'))")
+    assert set(result["favorites"]) == {"bitcoin", "solana"}
+    assert len(result["positions"]) == 2
+
+    # A malformed canonical snapshot must not be silently replaced by a normal edit.
+    bad = '{"version":1,"positions":"corrupt"}'
+    second.evaluate("raw => localStorage.setItem('b2w-workspace-v1', raw)", bad)
+    second.reload()
+    expect(second.locator("#workspace-status")).to_contain_text("повреждены")
+    second.locator("#local-asset").select_option("bitcoin")
+    second.locator("#local-quantity").fill("1")
+    second.locator("#local-cost").fill("80")
+    second.locator("#local-portfolio-form").evaluate("(el) => el.requestSubmit()")
+    expect(second.locator("#local-portfolio-status")).to_contain_text("заблокирована")
+    assert second.evaluate("localStorage.getItem('b2w-workspace-v1')") == bad
+    with second.expect_download() as recovered:
+        second.locator("#workspace-export").click()
+    assert recovered.value.suggested_filename == "b2w-workspace-recovery.json"
+    assert recovered.value.path().read_text() == bad
+    context.close()
+    print("Workspace: clock rollback, cross-tab conflict, corrupt snapshot recovery", flush=True)
+
+
 def main():
     with TemporaryDirectory() as public:
         (Path(public) / "b2w-crypto-tg-bot").symlink_to(ROOT / "docs", target_is_directory=True)
@@ -631,6 +692,7 @@ def main():
                     )
                     for width in (320, 390, 768, 1440):
                         check(browser, url, width)
+                    check_workspace_conflicts(browser, url)
                     no_js = browser.new_context(java_script_enabled=False)
                     page = no_js.new_page()
                     page.goto(url)
