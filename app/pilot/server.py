@@ -635,39 +635,44 @@ class PilotBodyLimit:
         )
         await response(scope, receive, send)
 
+    @staticmethod
+    async def _read_body(receive: Receive) -> tuple[int, bytes]:
+        body = bytearray()
+        async with asyncio.timeout(_MAX_BODY_SECONDS):
+            while True:
+                event = await receive()
+                if event["type"] == "http.disconnect":
+                    return 0, b""
+                chunk = event.get("body", b"")
+                if len(body) + len(chunk) > _MAX_BODY_BYTES:
+                    return 413, b""
+                body.extend(chunk)
+                if not event.get("more_body", False):
+                    return 200, bytes(body)
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith("/api/pilot/"):
             await self.app(scope, receive, send)
             return
 
-        body = bytearray()
-        oversized = False
         try:
-            async with asyncio.timeout(_MAX_BODY_SECONDS):
-                while True:
-                    event = await receive()
-                    if event["type"] == "http.disconnect":
-                        return
-                    chunk = event.get("body", b"")
-                    if len(body) + len(chunk) > _MAX_BODY_BYTES:
-                        oversized = True
-                        break
-                    body.extend(chunk)
-                    if not event.get("more_body", False):
-                        break
+            status, body = await self._read_body(receive)
         except TimeoutError:
             await self._reject(scope, receive, send, 408, "Request body timeout")
             return
-        if oversized:
+        if status == 0:
+            return
+        if status == 413:
             await self._reject(scope, receive, send, 413, "Request body too large")
             return
 
+        replayed = False
+
         async def replay():
-            nonlocal body
-            if body is not None:
-                data = bytes(body)
-                body = None
-                return {"type": "http.request", "body": data, "more_body": False}
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
             return await receive()
 
         await self.app(scope, replay, send)
