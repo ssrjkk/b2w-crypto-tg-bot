@@ -149,7 +149,7 @@ def test_paused_stale_quotes_and_uncertain_delivery(tmp_path):
     assert sum(item is not None for item in accepted) == 1
     store.reap_uncertain(now + 940)
     assert store.claim_delivery(now + 941, IDS) is None
-    assert store.alert_events(101, item)[0]["status"] == "failed"
+    assert store.alert_events(101, item)[0]["status"] == "unknown"
 
 
 def test_watchlist_portfolio_values_and_stale_state(tmp_path):
