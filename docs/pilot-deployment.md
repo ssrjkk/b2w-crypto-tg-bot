@@ -278,3 +278,37 @@ future history for that asset is removed and waiting rules are initialized
 again. Future-dated delivery claims are quarantined, not retried. These
 semantics assume a single worker; do not run multiple delivery processes.
 Keep a synchronized system clock and preserve an offline backup before recovery.
+
+### Session clock and uncertain journal writes
+
+The API records the latest observed session clock in SQLite. Every successful
+session check purges expired rows; a rollback of more than 30 seconds revokes
+existing sessions. Smaller out-of-order observations use the latest observed
+clock. A new valid Telegram launch can establish a new session. This detects
+observed clock changes; it cannot prove elapsed wall time while the machine is
+powered off with an incorrect clock. Keep NTP healthy. Telegram initData can be
+reused within the existing five-minute launch window; a revoked bearer cannot
+be reused, but a still-valid signed launch can issue another bearer. Do not log
+or store initData. Session issuance requires ingress rate limits.
+
+The journal stores only the current attempt UUID in tab sessionStorage before
+POST (no amounts, credentials or account IDs). If the response is lost, reopen
+the same tab and check the attempt using the authenticated, owner-scoped
+endpoint. A 404 is not proof that an in-flight write cannot finish. Retry the
+same intended operation with its original UUID, or explicitly abandon it after
+checking the journal. A new intended operation uses a new UUID. Closing the tab
+or clearing its storage loses the recovery identifier; verify the journal
+before repeating a record. This is manual accounting, not transaction execution.
+
+### Delivery outcomes and upload time
+
+Only a bounded, parseable Telegram HTTP 429 response with explicit ok=false
+and integer retry_after can defer a claim. A durable global cooldown prevents
+new delivery requests before that time even after worker restart. At most two
+retries per delivery, and only within its five-minute observation window. An
+ambiguous result is terminal unknown, never retried; 400/403 rejection does not
+block later recipients. Old failed records may include uncertain outcomes, so
+the UI does not claim definite non-delivery. Restore quarantines sending as
+unknown, pending as failed. API body reads have a total ten-second deadline in
+addition to the 32 KiB limit. This is defense in depth, not a substitute for
+reverse proxy TLS, connection limits and rate limits.
