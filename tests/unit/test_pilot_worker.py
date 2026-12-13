@@ -196,15 +196,12 @@ def test_allowlist_is_checked_twice_and_only_basic_sendmessage_is_called() -> No
 @pytest.mark.parametrize(
     ("delivery_response", "expected"),
     [
-        (None, []),
-        (
-            httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 9}}),
-            [(3, "failed", NOW)],
-        ),
-        (httpx.Response(502, content="bad gateway"), []),
-        (httpx.Response(408, content="request timeout"), []),
-        (httpx.Response(200, content="unexpected HTML"), []),
-        (httpx.Response(302, headers={"Location": "https://example.com/"}), []),
+        (None, [(3, "unknown", NOW)]),
+        (httpx.Response(429, json={"ok": False}), [(3, "unknown", NOW)]),
+        (httpx.Response(502, content="bad gateway"), [(3, "unknown", NOW)]),
+        (httpx.Response(408, content="request timeout"), [(3, "unknown", NOW)]),
+        (httpx.Response(200, content="unexpected HTML"), [(3, "unknown", NOW)]),
+        (httpx.Response(302, headers={"Location": "https://example.com/"}), [(3, "unknown", NOW)]),
         (httpx.Response(200, json={"ok": False}), [(3, "failed", NOW)]),
     ],
 )
@@ -284,7 +281,63 @@ def test_unusable_delivery_body_is_closed_without_retry(encoding):
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         worker.run_cycle(store, http, CONFIG, clock)
     assert calls == [COINGECKO, TELEGRAM]
-    assert store.finished == []
+    assert store.finished == [(3, "unknown", NOW)]
     assert store.rows == [item(4)]
     assert stream.closed
     assert stream.chunks == (0 if encoding else worker._MAX_FEED_BYTES // 4096 + 1)
+
+
+def test_confirmed_rate_limit_survives_restart_and_retries_only_fresh_delivery(tmp_path):
+    from app.pilot.store import Store
+
+    store = Store(tmp_path / "pilot.db")
+    store.ingest_quote("BTC", Decimal("90"), NOW - 1, NOW - 1)
+    first = store.create_alert(42, "BTC", "above", Decimal("100"), NOW - 1)
+    second = store.create_alert(42, "BTC", "above", Decimal("100"), NOW - 1)
+    assert store.ingest_quote("BTC", Decimal("110"), NOW, NOW) == 2
+    responses = iter(
+        [
+            httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 90}}),
+            httpx.Response(403, json={"ok": False}),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
+    calls = []
+
+    def handler(request):
+        if request.url.host == COINGECKO:
+            return httpx.Response(200, json={})
+        calls.append(request.url.host)
+        return next(responses)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        worker.run_cycle(store, http, CONFIG, lambda: NOW)
+        assert len(calls) == 1
+        assert store.alert_events(42, first["id"])[0]["status"] == "pending"
+        reopened = Store(store.path)
+        worker.run_cycle(reopened, http, CONFIG, lambda: NOW + 89)
+        assert len(calls) == 1
+        worker.run_cycle(reopened, http, CONFIG, lambda: NOW + 90)
+    assert len(calls) == 3
+    assert store.alert_events(42, first["id"])[0]["status"] == "failed"
+    assert store.alert_events(42, second["id"])[0]["status"] == "sent"
+
+
+def test_confirmed_retry_limit_and_stale_deadline(tmp_path):
+    from app.pilot.store import Store
+
+    store = Store(tmp_path / "pilot.db")
+    store.ingest_quote("BTC", Decimal("90"), NOW - 1, NOW - 1)
+    first = store.create_alert(42, "BTC", "above", Decimal("100"), NOW - 1)
+    second = store.create_alert(42, "BTC", "above", Decimal("100"), NOW - 1)
+    store.ingest_quote("BTC", Decimal("110"), NOW, NOW)
+    for offset in (0, 10, 20):
+        item = store.claim_delivery(NOW + offset, frozenset({42}))
+        assert item["alert_id"] == first["id"]
+        store.defer_delivery(item["id"], 10, NOW + offset)
+    assert store.alert_events(42, first["id"])[0]["status"] == "failed"
+    item = store.claim_delivery(NOW + 30, frozenset({42}))
+    assert item["alert_id"] == second["id"]
+    store.defer_delivery(item["id"], 300, NOW + 30)
+    assert store.alert_events(42, second["id"])[0]["status"] == "failed"
+    assert store.claim_delivery(NOW + 330, frozenset({42})) is None
