@@ -13,6 +13,55 @@
   const percent = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2,signDisplay:'exceptZero'});
   let favorites = new Set(), quotes = new Map(), lastAttempt = -Infinity, busy = false, failed = false;
   let retryAfter = 0;
+  const portfolioKey = 'b2w-local-portfolio-v1';
+  const positions = new Map();
+  function validAmount(value,zero=false) {
+    return typeof value==='string' && /^\d{1,10}(?:\.\d{1,8})?$/.test(value)
+      && Number(value)<=1e9 && (zero||Number(value)>0);
+  }
+  try {
+    const saved=JSON.parse(localStorage.getItem(portfolioKey)||'[]');
+    if(Array.isArray(saved)) for(const row of saved.slice(0,8)) {
+      if(row && assets.some(a=>a[0]===row.id) && validAmount(row.quantity) && validAmount(row.cost,true))
+        positions.set(row.id,{quantity:row.quantity,cost:row.cost});
+    }
+  } catch {}
+  function savePositions() {
+    try {
+      localStorage.setItem(portfolioKey,JSON.stringify([...positions].map(([id,row])=>({id,...row}))));
+      $('local-portfolio-status').textContent='Сохранено в этом браузере.';
+    } catch {
+      $('local-portfolio-status').textContent='Хранилище недоступно. Записи сохраняются только до закрытия вкладки.';
+    }
+  }
+  function renderPortfolio() {
+    const rows=$('local-portfolio-rows');
+    const focused=rows.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
+    rows.replaceChildren();
+    let total=0,pnl=0,complete=true;
+    for(const [id,symbol] of assets) {
+      const position=positions.get(id);
+      if(!position)continue;
+      const quote=quotes.get(id),quantity=Number(position.quantity),cost=Number(position.cost);
+      const value=fresh(quote)?quantity*quote.price:null;
+      const result=value===null?null:value-quantity*cost;
+      if(value===null)complete=false;else{total+=value;pnl+=result;}
+      const tr=document.createElement('tr'),label=node('th',symbol);label.scope='row';
+      const cell=document.createElement('td'),remove=node('button','Удалить','portfolio-remove');
+      remove.type='button';remove.setAttribute('aria-label','Удалить '+symbol+' из портфеля');
+      remove.addEventListener('click',()=>{
+        positions.delete(id);savePositions();renderPortfolio();$('local-asset').focus();
+      });
+      cell.append(remove);
+      tr.append(label,node('td',position.quantity),node('td',money.format(cost)),node('td',value===null?'—':money.format(value)),node('td',result===null?'—':money.format(result)),cell);
+      rows.append(tr);
+    }
+    if(!positions.size){const tr=document.createElement('tr'),td=node('td','Добавь первую позицию.');td.colSpan=6;tr.append(td);rows.append(tr);}
+    $('local-total').textContent=positions.size&&complete?money.format(total):'—';
+    $('local-pnl').textContent=positions.size&&complete?money.format(pnl):'—';
+    $('local-valuation-note').textContent=!positions.size?'Нет позиций.':complete?'Оценка по свежим котировкам.':'Не все цены свежие: итог и общий результат скрыты.';
+    if(focused)[...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focused)?.focus();
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)||'[]');
     if(Array.isArray(saved)) favorites = new Set(saved.filter(id=>assets.some(a=>a[0]===id)));
@@ -61,6 +110,7 @@
     }
     if(focusLabel) [...rows.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===focusLabel)?.focus();
     convert();
+    renderPortfolio();
   }
   function convert() {
     const q=quotes.get($('convert-asset').value),raw=$('convert-amount').value;
@@ -106,6 +156,20 @@
     $(id).addEventListener(id==='market-search'||id==='convert-amount'?'input':'change',render);
   }
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('convert-asset').append(option);}
+  for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('local-asset').append(option);}
+  for(const id of ['local-asset','local-quantity','local-cost','local-save','local-clear'])$(id).disabled=false;
+  $('local-portfolio-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const id=$('local-asset').value,quantity=$('local-quantity').value.trim(),cost=$('local-cost').value.trim();
+    if(!assets.some(a=>a[0]===id)||!validAmount(quantity)||!validAmount(cost,true)){
+      $('local-portfolio-status').textContent='Проверь количество и цену: до 1 млрд, не более 8 знаков после точки.';return;
+    }
+    positions.set(id,{quantity,cost});savePositions();renderPortfolio();
+  });
+  $('local-clear').addEventListener('click',()=>{
+    if(!positions.size||!window.confirm('Удалить все локальные позиции B2W?'))return;
+    positions.clear();savePositions();renderPortfolio();
+  });
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
   setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
