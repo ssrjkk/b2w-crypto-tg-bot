@@ -134,7 +134,9 @@ try:
         for n, (width, uid) in enumerate([(390, 101), (1280, 202)]):
             ctx = browser.new_context(viewport={"width": width, "height": 850})
             ctx.add_init_script(
-                "window.Telegram={WebApp:{ready(){},initData:" + json.dumps(fixture(uid)) + "}};"
+                "window.Telegram={WebApp:{ready(){},colorScheme:'dark',initData:"
+                + json.dumps(fixture(uid))
+                + ",onEvent(name,callback){if(name==='themeChanged')window.changeTheme=callback}}};"
             )
 
             def route(r):
@@ -152,6 +154,12 @@ try:
             page.goto(base + "/mini-app/")
             expect(page.get_by_role("heading", name="Рынок")).to_be_visible()
             expect(page.locator("#market-health")).to_contain_text("Свежие котировки:")
+            expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+            assert page.locator("html").evaluate("(el)=>getComputedStyle(el).colorScheme") == "dark"
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.evaluate("() => {Telegram.WebApp.colorScheme='light';window.changeTheme()}")
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
             expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
             assert page.locator(".b2w-mark").evaluate(
                 "(img) => img.complete && img.naturalWidth > 0"
