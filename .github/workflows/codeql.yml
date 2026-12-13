@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: '40 5 * * 1'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -25,15 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: ['python', 'actions']
+        language: ['python', 'javascript-typescript', 'actions']
 
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: 'stable'
-        if: matrix.language == 'go'
 
       - uses: github/codeql-action/init@v4
         with:
