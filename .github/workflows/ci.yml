@@ -67,3 +67,24 @@ jobs:
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" LANG=C.UTF-8 PYTHONPATH=. \
             PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" \
             B2W_TEST_CHROMIUM="$browser" python scripts/check_b2w_pages_browser.py
+
+  pilot-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build isolated pilot image
+        run: docker build -f Dockerfile.pilot -t b2w-pilot:ci .
+      - name: Verify non-root runtime and fail-closed API
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none b2w-pilot:ci python -c 'import os; from pathlib import Path; assert os.getuid() != 0; assert not Path("/app/app/api").exists(); import app.pilot.bot, app.pilot.worker'
+          docker run -d --name b2w-pilot-ci -p 127.0.0.1:18000:8000 b2w-pilot:ci
+          trap 'docker logs b2w-pilot-ci; docker rm -f b2w-pilot-ci' EXIT
+          base=http://127.0.0.1:18000
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 --max-time 3 "$base/health/live"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/health/ready")" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/pilot/market")" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/trading/quote")" = 404
+          curl --fail "$base/mini-app/assets/b2w-pilot.js" -o /dev/null
