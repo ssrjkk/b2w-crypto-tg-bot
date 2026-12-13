@@ -265,7 +265,7 @@
       if(a.hit)continue;
       const q=quotes.get(a.asset);
       if(!fresh(q)){a.baseline=null;continue;}
-      const side=onSide(a,q.price),prev=a.baseline;
+      const side=onSide(a,q.price),prev=a.baseline&&a.baseline.at<=Date.now()+30000?a.baseline:null;
       if(prev&&q.at<=prev.at)continue;
       if(prev&&!prev.side&&side&&q.at-prev.at<=300000){
         a.hit={at:q.at,price:q.price};a.baseline=null;hits++;
@@ -466,7 +466,10 @@
       if(!Array.isArray(data?.prices)||data.prices.length>10000)throw Error('Invalid history');
       for(const p of data.prices) {
         if(Array.isArray(p)&&Number.isSafeInteger(p[0])&&p[0]>=now-(days+1)*86400000&&p[0]<=now+30000
-          &&typeof p[1]==='number'&&Number.isFinite(p[1])&&p[1]>=1e-12&&p[1]<=1e12)unique.set(p[0],p[1]);
+          &&typeof p[1]==='number'&&Number.isFinite(p[1])&&p[1]>=1e-12&&p[1]<=1e12){
+          if(unique.has(p[0])&&unique.get(p[0])!==p[1])throw Error('Conflicting history observations');
+          unique.set(p[0],p[1]);
+        }
       }
       const points=[...unique].sort((a,b)=>a[0]-b[0]);
       if(points.length<2)throw Error('Insufficient history');
@@ -499,12 +502,17 @@
       }
       if(!response.ok)throw Error('HTTP '+response.status);
       const data=await boundedJson(response,65536),next=new Map();
+      // A corrected device clock must not leave an alert comparing against a future observation.
+      const now=Date.now();
+      for(const rule of localAlerts){
+        if(rule.baseline&&rule.baseline.at>now+30000)rule.baseline=null;
+      }
       for(const [id] of assets){
         const q=data?.[id],at=q?.last_updated_at*1000;
         if(typeof q?.usd!=='number'||!Number.isFinite(q.usd)||q.usd<=0||q.usd>1e12||!Number.isSafeInteger(q.last_updated_at)||at<=0||at>Date.now()+30000)continue;
         const change=typeof q.usd_24h_change==='number'&&Number.isFinite(q.usd_24h_change)?q.usd_24h_change:null;
         const previous=quotes.get(id);
-        if(previous && (previous.at>at || (previous.at===at && previous.price!==q.usd)))continue;
+        if(previous && previous.at<=now+30000 && (previous.at>at || (previous.at===at && previous.price!==q.usd)))continue;
         next.set(id,{price:q.usd,change,at});
       }
       if(!next.size)throw Error('No usable quotes');
