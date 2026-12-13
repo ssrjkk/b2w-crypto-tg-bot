@@ -81,6 +81,10 @@
       <details id="operations-panel" class="card editor">
         <summary>Журнал операций</summary>
         <p class="note">Запиши то, что уже произошло. Журнал не выставляет заявки, не трогает кошелёк и не меняет ручные позиции выше.</p>
+        <div id="operation-recovery" class="card" hidden>
+          <p id="operation-recovery-note" class="note" role="status"></p>
+          <div class="actions"><button id="operation-check" class="btn" type="button">Проверить сохранение</button><button id="operation-abandon" class="btn" type="button">Начать новую запись</button></div>
+        </div>
         <form id="operation-form">
           <div class="fields">
             <label>Дата операции (UTC)<input name="day" type="date" min="2009-01-03" required></label>
