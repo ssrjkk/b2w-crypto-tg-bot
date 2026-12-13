@@ -32,7 +32,7 @@
 <header class="masthead" id="top">
   <div class="frame">
     <a href="#top" aria-label="B2W Crypto, в начало"><img class="b2w-mark" src="assets/b2w-mark.webp" width="104" height="44" alt="B2W"></a>
-    <nav aria-label="Навигация"><a href="#demo">Демо</a><a href="#how">Как работает</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
+    <nav aria-label="Навигация"><a href="#demo">Демо</a><a href="#how">Как работает</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
   </div>
 </header>
 <main class="frame" id="main" tabindex="-1">
@@ -75,6 +75,32 @@
       <p class="mix-label" id="mix-result" role="status">BTC 55% · ETH 45%</p>
       <p class="note">На демонстрационной странице данные не сохраняются. Личный портфель и алерты проверяются в закрытом пилоте.</p>
     </div>
+  </section>
+  <section class="pilot-preview" id="pilot" aria-labelledby="pilot-title">
+    <div>
+      <div class="section-head">
+        <p class="kicker">03 / Внутри B2W</p>
+        <h2 id="pilot-title">Меньше шума. Больше контекста.</h2>
+        <p class="lead">Четыре сценария закрытого Telegram-пилота — от наблюдения за ценой до собственного журнала операций.</p>
+      </div>
+      <div class="pilot-grid">
+        <article><p class="kicker">01 / Market</p><h3>Рынок и избранное</h3><p>BTC и ETH, время наблюдения, источник и график накопленных за сутки котировок. Устаревшие данные явно отмечаются.</p></article>
+        <article><p class="kicker">02 / Alerts</p><h3>Твой уровень</h3><p>Порог выше или ниже цены, управление алертом и история срабатываний со статусом доставки.</p></article>
+        <article><p class="kicker">03 / Portfolio</p><h3>Ручной портфель</h3><p>Свои позиции, ориентировочная оценка в USD, CSV с предпросмотром импорта и история изменений.</p></article>
+        <article><p class="kicker">04 / Journal</p><h3>Журнал операций</h3><p>Записи покупок и продаж, учёт комиссии и приватная PNG-сводка с контролем видимости результата.</p></article>
+      </div>
+      <p class="note">Доступ к пилоту ограничен списком участников. На этой странице нет подключения к аккаунту Telegram или приватному API.</p>
+    </div>
+    <figure class="pilot-shot">
+      <img src="screenshots/mini-app-mobile.png" width="390" height="933" loading="lazy" decoding="async" alt="Экран рынка B2W в локальной тестовой сессии Mini App">
+      <figcaption>LOCAL PILOT / экран из тестовой сессии, не данные действующего аккаунта.</figcaption>
+    </figure>
+  </section>
+  <section class="boundary" aria-labelledby="boundary-title">
+    <p class="kicker">04 / Границы продукта</p>
+    <h2 id="boundary-title">Не биржа. Не кошелёк.</h2>
+    <p>B2W помогает наблюдать за рынком и вести ручные записи. Публичное демо не отправляет уведомления и не хранит личный портфель. Закрытый пилот не исполняет сделки и не принимает средства.</p>
+    <div class="actions"><a class="button primary" href="https://t.me/b2wshitpost">Читать B2W ↗</a><a class="text-link" href="https://github.com/ssrjkk/b2w-crypto-tg-bot/blob/main/docs/release-checklist.md">Статус пилота ↗</a></div>
   </section>
 </main>
 <footer class="footer"><div class="frame"><span>Проект <a href="https://ssrjkk.github.io/">SSRJKK</a></span><div><a href="https://t.me/b2wshitpost">Канал B2W ↗</a><a href="https://github.com/ssrjkk/b2w-crypto-tg-bot">Исходники ↗</a></div></div></footer>
