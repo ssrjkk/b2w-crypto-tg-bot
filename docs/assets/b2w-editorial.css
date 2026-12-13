@@ -196,3 +196,17 @@ body { background:var(--paper); }
 .local-alerts td:last-child { display:flex; flex-wrap:wrap; gap:.4rem; }
 .local-alerts .portfolio-remove { font-size:.82rem; }
 .local-alerts .section-head { border-left:4px solid var(--lime); padding-left:.9rem; }
+
+/* Testnet lab / deliberately separate from public market and local portfolio. */
+.wallet-lab { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:clamp(1rem,4vw,3rem); padding-block:clamp(1.5rem,4vw,3rem); border-bottom:1px solid var(--line); }
+.wallet-panel { min-width:0; background:#171a13; color:#f8f5ea; border:1px solid #565b4d; border-top:4px solid var(--lime); padding:clamp(.9rem,3vw,1.4rem); }
+.wallet-panel .kicker { color:var(--lime); }
+.wallet-panel .note { color:#c8cbbd; }
+.wallet-values { display:grid; gap:.8rem; margin:1rem 0; }
+.wallet-values output { display:block; font:700 clamp(.84rem,2vw,1.2rem)/1.5 monospace; overflow-wrap:anywhere; }
+.wallet-panel .actions { display:flex; flex-wrap:wrap; gap:.55rem; margin:.9rem 0; }
+.wallet-panel button { font:inherit; cursor:pointer; min-height:44px; }
+.wallet-panel .portfolio-remove { color:#f8f5ea; background:#252a20; border-color:#72766a; }
+.wallet-panel button:disabled { opacity:.55; cursor:default; }
+.wallet-panel :focus-visible { outline-color:var(--lime); }
+@media(max-width:720px) { .wallet-lab { grid-template-columns:1fr; } }
