@@ -237,3 +237,19 @@ revocation is explicitly unconfirmed and the old token may remain valid until
 expiry. Revocation does not invalidate Telegram launch data itself; a fresh,
 valid signed launch can obtain a new session. API requests have a 15-second
 client deadline, including JSON and CSV response reads.
+
+### Request and upstream response bounds
+
+The pilot API rejects request bodies larger than 32 KiB with HTTP 413,
+including actual streamed ASGI chunks without a declared Content-Length.
+The limit applies before parsing JSON or dispatching a pilot route. Retain
+the reverse proxy's body limit, connection/read timeouts and session rate
+limits: the application limit alone is not protection against slow clients
+or distributed denial of service.
+
+The worker reads the price provider response as a stream, with a 64 KiB
+decoded body limit and no redirects. Oversized or malformed responses are
+discarded in full, with no partial quotes ingested or substitute prices
+invented. Existing observations age normally. The feed still covers BTC
+and ETH in the closed pilot; the public site has a separate eight-asset
+catalog.
