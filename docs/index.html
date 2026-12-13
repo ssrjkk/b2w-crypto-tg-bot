@@ -75,7 +75,8 @@
   </section>
   <section class="local-portfolio" id="local-portfolio" aria-labelledby="local-title">
     <div class="editorial-section-head"><div class="section-head"><p class="kicker">02 / Personal desk</p><h2 id="local-title">Твой портфель. Твои данные.</h2><p class="lead">Введи позиции вручную. B2W рассчитает ориентировочную стоимость и нереализованный результат по свежим котировкам.</p></div><figure class="editorial-cutout " data-art="portfolio"><img src="assets/editorial/portfolio.svg" width="440" height="240" alt="" decoding="async" loading="lazy"><figcaption>03 / PRIVATE LEDGER</figcaption></figure></div>
-    <div class="portfolio-totals"><div><p class="kicker">Стоимость, USD</p><output id="local-total">—</output></div><div><p class="kicker">Результат, USD</p><output id="local-pnl">—</output></div></div>
+    <div class="portfolio-totals"><div><p class="kicker">Стоимость, USD</p><output id="local-total">—</output></div><div><p class="kicker">Себестоимость, USD</p><output id="local-basis">—</output></div><div><p class="kicker">Результат, USD</p><output id="local-pnl">—</output></div><div><p class="kicker">Изменение к затратам</p><output id="local-return">—</output></div></div>
+    <div class="allocation-panel" aria-labelledby="allocation-heading"><div><p class="kicker">PERSONAL EXPOSURE / USD</p><h3 id="allocation-heading">Структура портфеля</h3><p class="note" id="allocation-note">Добавь позиции и обнови котировки.</p></div><div id="allocation-data" hidden><div id="allocation-bar" class="allocation-bar" aria-hidden="true"></div><ul id="allocation-legend" class="allocation-legend"></ul></div></div>
     <p id="local-valuation-note" class="note" role="status">Для расчёта нужны свежие котировки и позиции.</p>
     <form id="local-portfolio-form" class="portfolio-form">
       <label>Актив<select id="local-asset" disabled></select></label>
@@ -83,7 +84,7 @@
       <label>Средняя цена, USD<input id="local-cost" inputmode="decimal" maxlength="19" placeholder="60000" required disabled></label>
       <button id="local-save" type="submit" class="button primary" disabled>Сохранить позицию</button>
     </form>
-    <p class="note">Повторное сохранение актива заменяет его количество и среднюю цену. Для актуализации оценки обнови котировки в разделе «Рынок».</p>
+    <p class="note">Повторное сохранение актива заменяет его количество и среднюю цену. «Редактировать» заполняет форму текущими значениями. Для актуализации оценки обнови котировки в разделе «Рынок».</p>
     <div class="market-table-wrap" tabindex="0" role="region" aria-label="Локальный портфель"><table class="market-table"><thead><tr><th scope="col">Актив</th><th scope="col">Количество</th><th scope="col">Средняя цена</th><th scope="col">Стоимость</th><th scope="col">Результат</th><th scope="col">Действие</th></tr></thead><tbody id="local-portfolio-rows"><tr><td colspan="6">Для ручного портфеля нужен JavaScript.</td></tr></tbody></table></div>
     <div class="actions"><button id="local-clear" class="portfolio-remove" type="button" disabled>Очистить портфель</button><a class="text-link" href="#market">К котировкам ↑</a></div>
     <p id="local-portfolio-status" role="status" class="note"></p><p class="note">Записи хранятся в локальном хранилище браузера, не синхронизируются с Telegram и не являются балансом кошелька. Не вводи секреты; на общем устройстве очищай записи.</p>
