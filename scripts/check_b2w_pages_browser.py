@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 import os
+import time
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -64,6 +65,42 @@ def check(browser, url, width):
     expect(page.locator("#mix-result")).to_have_text("BTC 35% · ETH 65%")
     page.get_by_role("radio", name="55 / 45").check()
     expect(page.locator("#mix-result")).to_have_text("BTC 55% · ETH 45%")
+    assert not requested_external, requested_external
+    expect(page.locator(".hero-art img")).to_be_visible()
+    assert page.locator(".hero-art img").evaluate("(img) => img.complete && img.naturalWidth > 0")
+    expect(page.locator("#market-rows tr")).to_have_count(8)
+    page.get_by_label("Поиск актива").fill("solana")
+    expect(page.locator("#market-rows tr")).to_have_count(1)
+    page.get_by_role("button", name="SOL в избранном").click()
+    page.get_by_label("Поиск актива").fill("")
+    page.get_by_label("Только избранное").check()
+    expect(page.locator("#market-rows tr")).to_have_count(1)
+    page.get_by_label("Только избранное").uncheck()
+    calls = []
+    def quote_fixture(route):
+        calls.append(route.request.url)
+        route.fulfill(
+            json={
+                "bitcoin": {"usd": 100, "usd_24h_change": 2, "last_updated_at": int(time.time())},
+                "solana": {"usd": 20, "usd_24h_change": -1, "last_updated_at": int(time.time()) - 600},
+            },
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.coingecko.com/api/v3/simple/price?*", quote_fixture)
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#market-status")).to_contain_text("1 из 8")
+    expect(page.locator("#market-rows tr").filter(has_text="Bitcoin")).to_contain_text("Свежая")
+    expect(page.locator("#market-rows tr").filter(has_text="Solana")).to_contain_text("Устаревшая")
+    page.locator("#convert-asset").select_option("bitcoin")
+    page.locator("#convert-amount").fill("2")
+    expect(page.locator("#convert-result")).to_contain_text("200")
+    page.locator("#convert-asset").select_option("solana")
+    expect(page.locator("#convert-result")).to_contain_text("Нужна свежая котировка")
+    assert len(calls) == 1
+    page.reload()
+    expect(page.get_by_role("button", name="SOL в избранном")).to_have_attribute("aria-pressed", "true")
+    assert len(calls) == 1
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
