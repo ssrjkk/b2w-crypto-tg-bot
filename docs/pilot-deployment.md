@@ -178,6 +178,21 @@ the period and counts; the result in USD is hidden unless the user enables
 it for that preview. No ID, balance, or trade sizes are exported in the card.
 Downloading it never sends a Telegram message.
 
+## Participant-facing market status
+
+The authenticated Market screen displays the last completed worker cycle
+and the number of fresh quotes. A running worker does not imply every asset
+has a usable price. Missing or stale observations remain explicitly marked.
+The endpoint `GET /api/pilot/status` requires an allowlisted session and
+does not expose queue counts, prices, account identifiers or credentials.
+The operator-only diagnostics below remain separate.
+
+Each account retains at most eight active sessions; newer logins evict the
+oldest session for that account without affecting other accounts. Expired
+sessions are cleaned up at login. Keep ingress session rate limiting enabled.
+Pending notifications with timestamps in the future after a clock rollback
+are marked failed rather than delivered against inconsistent time.
+
 ## Operator diagnostics
 
 On the pilot host, read the diagnostic snapshot as the service owner:
