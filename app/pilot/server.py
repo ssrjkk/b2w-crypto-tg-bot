@@ -25,6 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.pilot.config import MAX_USERS, enabled, parse_allowlist, parse_token
 from app.pilot.ledger import InvalidLedger, MissingOperation, period_report
 from app.pilot.store import AlertConflict, MissingAlert, Store, bounded_decimal
 
@@ -33,7 +34,6 @@ Direction = Literal["above", "below"]
 Operation = Literal["pause", "resume", "rearm"]
 _SESSION_TTL = 1800
 _INIT_MAX_AGE = 300
-_MAX_USERS = 50
 _MAX_BODY_BYTES = 32768
 _MINI_APP = Path(__file__).resolve().parents[1] / "bot" / "mini_app" / "index.html"
 _ASSET_ROOT = Path(__file__).resolve().parents[2] / "docs" / "assets"
@@ -67,21 +67,23 @@ class Config:
             and bool(self.bot_token)
             and len(self.session_secret) >= 32
             and self.session_secret != self.bot_token
-            and 0 < len(self.allowlist) <= _MAX_USERS
+            and bool(self.database.strip())
+            and 0 < len(self.allowlist) <= MAX_USERS
             and all(0 < user < 2**52 for user in self.allowlist)
         )
 
 
 def config_from_env() -> Config:
-    ids = [s.strip() for s in os.getenv("B2W_PILOT_TELEGRAM_IDS", "").split(",") if s.strip()]
     try:
-        allowlist = frozenset(map(int, ids)) if len(ids) <= _MAX_USERS else frozenset()
+        allowlist = parse_allowlist(os.getenv("B2W_PILOT_TELEGRAM_IDS", ""))
+        token = parse_token(os.getenv("B2W_PILOT_BOT_TOKEN", ""))
     except ValueError:
         allowlist = frozenset()
+        token = ""
     return Config(
-        enabled=os.getenv("B2W_PILOT_ENABLED", "").lower() in ("1", "true"),
-        database=os.getenv("B2W_PILOT_DB", "data/b2w-pilot.sqlite3"),
-        bot_token=os.getenv("B2W_PILOT_BOT_TOKEN", ""),
+        enabled=enabled(os.getenv("B2W_PILOT_ENABLED", "")),
+        database=os.getenv("B2W_PILOT_DB", "").strip(),
+        bot_token=token,
         session_secret=os.getenv("B2W_PILOT_SESSION_SECRET", ""),
         allowlist=allowlist,
     )
@@ -127,7 +129,10 @@ def telegram_user(init_data: str, bot_token: str, now: int) -> int | None:
             init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=30
         )
         data = dict(fields)
-        if len(data) != len(fields):
+        if len(data) != len(fields) or any(
+            not re.fullmatch(r"[A-Za-z0-9_]+", key) or "\n" in value or "\r" in value
+            for key, value in fields
+        ):
             return None
         signature = data.pop("hash")
         if len(signature) != 64:
