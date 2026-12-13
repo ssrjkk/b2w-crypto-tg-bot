@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS pilot_session_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS pilot_session_owner ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS session_clock (
+    id INTEGER PRIMARY KEY CHECK(id=1), observed_at INTEGER NOT NULL
+);
 """
 
 
@@ -168,9 +171,24 @@ class Store:
                 (now, quotes),
             )
 
+    @staticmethod
+    def _session_time(con: sqlite3.Connection, now: int) -> int:
+        row = con.execute("SELECT observed_at FROM session_clock WHERE id=1").fetchone()
+        if row is not None and now < row["observed_at"] - 30:
+            # Significant rollback: no existing bearer may regain validity.
+            con.execute("DELETE FROM sessions")
+        elif row is not None:
+            # Small out-of-order observations must not extend token lifetimes.
+            now = max(now, row["observed_at"])
+        con.execute("INSERT OR REPLACE INTO session_clock VALUES (1, ?)", (now,))
+        con.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
+        return now
+
     def start_session(self, digest: str, user_id: int, expires_at: int, now: int) -> None:
         with self._connection(True) as con:
-            con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+            effective = self._session_time(con, now)
+            if expires_at <= effective:
+                raise ValueError("Session already expired")
             con.execute(
                 "INSERT INTO sessions (digest, user_id, expires_at) VALUES (?, ?, ?)",
                 (digest, user_id, expires_at),
@@ -183,9 +201,10 @@ class Store:
             )
 
     def session_user(self, digest: str, now: int) -> int | None:
-        with self._connection() as con:
+        with self._connection(True) as con:
+            effective = self._session_time(con, now)
             row = con.execute(
-                "SELECT user_id FROM sessions WHERE digest=? AND expires_at>?", (digest, now)
+                "SELECT user_id FROM sessions WHERE digest=? AND expires_at>?", (digest, effective)
             ).fetchone()
         return int(row["user_id"]) if row else None
 
