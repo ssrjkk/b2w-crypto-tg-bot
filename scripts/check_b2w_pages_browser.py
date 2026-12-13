@@ -9,7 +9,7 @@ import base64
 import json
 import xml.etree.ElementTree as ET
 import os
-import time
+from datetime import UTC, datetime
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -49,7 +49,7 @@ def check(browser, url, width):
         };
     """)
     page = context.new_page()
-    page.clock.install()
+    page.clock.install(time=datetime(2027, 1, 15, 8, 0, tzinfo=UTC))
     page_errors = []
 
     def route(r):
@@ -151,9 +151,10 @@ def check(browser, url, width):
     calls = []
     def quote_fixture(route):
         calls.append(route.request.url)
+        observed_at = page.evaluate('Math.floor(Date.now()/1000)')
         if len(calls) == 2:
             route.fulfill(
-                json={"ethereum": {"usd": 50, "last_updated_at": int(time.time())}},
+                json={"ethereum": {"usd": 50, "last_updated_at": observed_at}},
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         elif len(calls) == 3:
@@ -165,8 +166,8 @@ def check(browser, url, width):
         else:
             route.fulfill(
                 json={
-                    "bitcoin": {"usd": 100, "usd_24h_change": 2, "last_updated_at": int(time.time())},
-                    "solana": {"usd": 20, "usd_24h_change": -1, "last_updated_at": int(time.time()) - 600},
+                    "bitcoin": {"usd": 100, "usd_24h_change": 2, "last_updated_at": observed_at},
+                    "solana": {"usd": 20, "usd_24h_change": -1, "last_updated_at": observed_at - 600},
                 },
                 headers={"Access-Control-Allow-Origin": "*"},
             )
@@ -566,7 +567,7 @@ def check(browser, url, width):
     page.evaluate("localStorage.removeItem('b2w-workspace-v1')")
     page.reload()
     stamp = page.evaluate("Math.floor(Date.now()/1000)")
-    page.clock.set_system_time((stamp + 600) * 1000)
+    page.clock.set_system_time(datetime.fromtimestamp(stamp + 600, UTC))
     corrected_calls = []
     observations = [(stamp + 600, 90), (stamp, 110), (stamp + 31, 90), (stamp + 62, 110)]
 
@@ -585,7 +586,7 @@ def check(browser, url, width):
     page.get_by_role("button", name="Обновить котировки").click()
     expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
     page.clock.fast_forward(31_000)
-    page.clock.set_system_time(stamp * 1000)
+    page.clock.set_system_time(datetime.fromtimestamp(stamp, UTC))
     page.get_by_role("button", name="Обновить котировки").click()
     expect(page.locator("#market-status")).to_contain_text("1 из 8")
     expect(page.locator("#market-rows tr").filter(has_text="Bitcoin")).to_contain_text("110")
