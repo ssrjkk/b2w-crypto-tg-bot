@@ -54,6 +54,13 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS pilot_delivery_state ON deliveries(status, id);
 CREATE INDEX IF NOT EXISTS pilot_delivery_alert ON deliveries(alert_id, id);
+CREATE TABLE IF NOT EXISTS delivery_retries (
+    delivery_id INTEGER PRIMARY KEY REFERENCES deliveries(id) ON DELETE CASCADE,
+    attempts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS delivery_gate (
+    id INTEGER PRIMARY KEY CHECK(id=1), blocked_until INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS operations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -679,6 +686,9 @@ class Store:
                    WHERE status='pending' AND (observed_at<? OR observed_at>?)""",
                 (now, now - MAX_QUOTE_AGE, now),
             )
+            gate = con.execute("SELECT blocked_until FROM delivery_gate WHERE id=1").fetchone()
+            if gate and gate["blocked_until"] > now:
+                return None
             sql = f"""SELECT d.id,d.alert_id,d.price,d.observed_at,a.user_id,a.symbol,a.threshold,a.direction
                     FROM deliveries d JOIN alerts a ON a.id=d.alert_id
                     WHERE d.status='pending' AND a.user_id IN ({placeholders})
@@ -691,8 +701,43 @@ class Store:
             )
             return dict(row)
 
+    def defer_delivery(self, item_id: int, retry_after: int, now: int) -> None:
+        """Only an explicit provider rejection can return a claimed item to pending."""
+        with self._connection(True) as con:
+            item = con.execute(
+                "SELECT observed_at FROM deliveries WHERE id=? AND status='sending'", (item_id,)
+            ).fetchone()
+            if item is None:
+                return
+            until = now + max(1, retry_after)
+            con.execute(
+                """INSERT INTO delivery_gate VALUES (1, ?)
+                   ON CONFLICT(id) DO UPDATE SET blocked_until=max(blocked_until,excluded.blocked_until)""",
+                (until,),
+            )
+            con.execute(
+                """INSERT INTO delivery_retries VALUES (?,1)
+                   ON CONFLICT(delivery_id) DO UPDATE SET attempts=attempts+1""",
+                (item_id,),
+            )
+            attempts = con.execute(
+                "SELECT attempts FROM delivery_retries WHERE delivery_id=?", (item_id,)
+            ).fetchone()[0]
+            if (
+                attempts <= 2
+                and item["observed_at"] <= now
+                and until <= item["observed_at"] + MAX_QUOTE_AGE
+            ):
+                con.execute(
+                    "UPDATE deliveries SET status='pending',claimed_at=NULL WHERE id=?", (item_id,)
+                )
+            else:
+                con.execute(
+                    "UPDATE deliveries SET status='failed',finished_at=? WHERE id=?", (now, item_id)
+                )
+
     def finish_delivery(self, item_id: int, status: str, now: int) -> None:
-        if status not in ("sent", "failed"):
+        if status not in ("sent", "failed", "unknown"):
             raise ValueError("Invalid delivery status")
         with self._connection(True) as con:
             con.execute(
@@ -703,7 +748,7 @@ class Store:
     def reap_uncertain(self, now: int) -> None:
         with self._connection(True) as con:
             con.execute(
-                "UPDATE deliveries SET status='failed',finished_at=? "
+                "UPDATE deliveries SET status='unknown',finished_at=? "
                 "WHERE status='sending' AND (claimed_at<=? OR claimed_at>?)",
                 (now, now - MAX_QUOTE_AGE, now),
             )
