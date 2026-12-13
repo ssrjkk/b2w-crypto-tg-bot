@@ -240,6 +240,16 @@ def session(body: InitData, request: Request):
     return result
 
 
+@routes.delete("/api/pilot/session")
+def revoke_session(
+    request: Request,
+    authorization: str = Header(),
+    uid: int = Depends(own_user),
+):
+    get_store(request).revoke_session(digest(authorization[7:], request), uid)
+    return {"revoked": True}
+
+
 @routes.get("/api/pilot/status")
 def market_status(request: Request, _uid: int = Depends(own_user)):
     status = get_store(request).market_status(now(request))
