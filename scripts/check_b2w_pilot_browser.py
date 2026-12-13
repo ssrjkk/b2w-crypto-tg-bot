@@ -377,6 +377,53 @@ try:
             expect(page.locator("#total-value")).to_have_text("505 USD")
             expect(page.get_by_role("button", name="Портфель", exact=True)).to_be_enabled()
             page.unroute(portfolio_url, hold_old_portfolio)
+
+            # Read-only export must not discard an in-flight portfolio refresh.
+            held.clear()
+            page.route(portfolio_url, hold_old_portfolio)
+            page.get_by_role("button", name="Обновить портфель").click()
+            with page.expect_download() as exported:
+                page.get_by_role("button", name="Скачать CSV", exact=True).click()
+            assert exported.value.suggested_filename == "b2w-portfolio.csv"
+            assert len(held) == 1
+            with page.expect_response(
+                lambda r: r.url == portfolio_url and r.request.method == "GET"
+            ) as newer:
+                held[0].fulfill(
+                    json={
+                        "items": [
+                            {"symbol": "BTC", "quantity": "5", "average_cost": "90",
+                             "price": "103", "value": "515", "pnl": "65", "stale": False}
+                        ],
+                        "total_value": "515",
+                    }
+                )
+            newer.value.finished()
+            expect(page.locator("#total-value")).to_have_text("515 USD")
+            expect(page.locator("#portfolio-loaded")).to_contain_text("Получено:")
+            page.unroute(portfolio_url, hold_old_portfolio)
+
+            def unavailable_portfolio(route):
+                route.abort()
+
+            page.route(portfolio_url, unavailable_portfolio)
+            page.get_by_role("button", name="Обновить портфель").click()
+            expect(page.locator("#portfolio-note")).to_contain_text("может быть неактуальной")
+            expect(page.locator("#total-value")).to_have_text("515 USD")
+            page.unroute(portfolio_url, unavailable_portfolio)
+            page.get_by_role("button", name="Обновить портфель").click()
+            expect(page.locator("#total-value")).to_have_text("505 USD")
+
+            csv_url = base + "/api/pilot/portfolio.csv"
+            page.route(csv_url, lambda route: route.fulfill(json={"unexpected": True}))
+            page.get_by_role("button", name="Скачать CSV", exact=True).click()
+            expect(page.locator("#notice")).to_contain_text("неожиданный формат файла")
+            page.unroute(csv_url)
+            page.get_by_role("button", name="Алерты", exact=True).click()
+            page.get_by_role("button", name="Обновить алерты").click()
+            expect(page.get_by_text("Сработал", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Портфель", exact=True).click()
+            expect(page.locator("#total-value")).to_have_text("505 USD")
             assert not failures, failures
             if out := os.getenv("B2W_TEST_SCREENSHOTS"):
                 target = Path(out)
@@ -396,6 +443,7 @@ try:
             expect(page.locator("#pilot")).to_be_hidden()
             assert page.locator("#position-items").count() == 1
             expect(page.locator("#position-items")).to_be_empty()
+            expect(page.locator("#portfolio-loaded")).to_be_empty()
             expect(page.locator("#operation-items")).to_be_empty()
             expect(page.locator("#share-hint")).to_be_empty()
             expect(page.locator("#operation-summary")).to_be_empty()
