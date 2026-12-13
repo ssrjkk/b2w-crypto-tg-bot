@@ -236,6 +236,12 @@ def check(browser, url, width):
     page.get_by_label("Актив графика").select_option("bitcoin")
     page.get_by_role("combobox", name="Период", exact=True).select_option("7")
     assert not history_calls
+    page.get_by_role("button", name="Открыть график ETH").click()
+    expect(page.locator("#history-asset")).to_have_value("ethereum")
+    expect(page.locator("#history-asset")).to_be_focused()
+    page.get_by_role("button", name="Открыть график BTC").click()
+    expect(page.locator("#history-asset")).to_have_value("bitcoin")
+    assert not history_calls
     page.get_by_role("button", name="Загрузить график").click()
     expect(page.locator("#history-data")).to_be_visible()
     expect(page.locator("#history-last")).to_contain_text("110")
@@ -378,6 +384,34 @@ def check(browser, url, width):
     expect(page.get_by_role("button", name="ETH в избранном")).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#local-portfolio-rows")).to_contain_text("ETH")
     other.close()
+
+    stamp = page.evaluate("Math.floor(Date.now()/1000)")
+    context.route(
+        "https://api.coingecko.com/api/v3/simple/price?*",
+        lambda route: route.fulfill(
+            json={
+                "bitcoin": {"usd": 100, "last_updated_at": stamp},
+                "ethereum": {"usd": 50, "last_updated_at": stamp},
+            },
+            headers={"Access-Control-Allow-Origin": "*"},
+        ),
+    )
+    page.get_by_role("button", name="Обновить котировки").click()
+    expect(page.locator("#local-total")).to_contain_text("100")
+    page.locator("#local-asset").select_option("bitcoin")
+    page.locator("#local-quantity").fill("1")
+    page.locator("#local-cost").fill("40")
+    page.get_by_role("button", name="Сохранить позицию").click()
+    expect(page.locator("#local-total")).to_contain_text("200")
+    expect(page.locator("#local-basis")).to_contain_text("140")
+    expect(page.locator("#local-pnl")).to_contain_text("60")
+    expect(page.locator("#allocation-legend li")).to_have_count(2)
+    for row in page.locator("#allocation-legend li").all():
+        expect(row).to_contain_text("50%")
+    page.clock.fast_forward(301_000)
+    expect(page.locator("#allocation-data")).to_be_hidden()
+    expect(page.locator("#local-return")).to_have_text("—")
+    expect(page.locator("#local-basis")).to_contain_text("140")
     assert not requested_external, requested_external
     assert not page_errors, page_errors
     context.close()
