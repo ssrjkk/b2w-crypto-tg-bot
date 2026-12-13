@@ -3,7 +3,7 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const chain='0x14a34';
-  let provider=null,account=null,epoch=0,connected=false;
+  let provider=null,account=null,epoch=0,connected=false,requestingPermission=false;
   const address=v=>typeof v==='string'&&/^0x[0-9a-fA-F]{40}$/.test(v);
   const quantity=v=>typeof v==='string'&&/^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/.test(v);
   function eth(v){
@@ -12,12 +12,13 @@
     return digits.slice(0,-18)+(decimals?'.'+decimals:'')+' ETH (testnet)';
   }
   function clear(message){
-    ++epoch;connected=false;account=null;
+    ++epoch;connected=false;account=null;requestingPermission=false;
     $('wallet-address').textContent='—';$('wallet-balance').textContent='—';
     $('wallet-status').textContent=message;
     $('wallet-connect').disabled=false;$('wallet-refresh').disabled=true;$('wallet-disconnect').disabled=true;
   }
   function changed(){
+    if(requestingPermission)return; // Account permission may itself emit accountsChanged; revalidate after it resolves.
     if(connected||$('wallet-connect').disabled)clear('Кошелёк или сеть изменились. Подключись заново для проверки.');
   }
   function bind(next){
@@ -41,8 +42,10 @@
       const firstChain=await p.request({method:'eth_chainId'});
       if(ticket!==epoch)return;
       if(firstChain!==chain){clear('Выбери Base Sepolia (84532) в кошельке вручную. Основная сеть не поддерживается.');return;}
+      requestingPermission=requestAccounts;
       const list=await p.request({method:requestAccounts?'eth_requestAccounts':'eth_accounts'});
       if(ticket!==epoch)return;
+      requestingPermission=false;
       if(!Array.isArray(list)||!address(list[0])){clear('Адрес недоступен. Подключи аккаунт в кошельке.');return;}
       const selected=list[0];
       if(!requestAccounts&&selected.toLowerCase()!==account?.toLowerCase()){clear('Аккаунт изменился. Подключись заново.');return;}
