@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.pilot.server import Config, create_app
-
 from app.pilot.store import MissingAlert, Store
 
 
@@ -62,3 +61,25 @@ def test_mini_app_asset_and_security_headers(tmp_path):
         response = client.get("/api/pilot/market")
         assert response.status_code == 503
         assert response.headers["cache-control"] == "no-store"
+
+
+def test_session_limit_preserves_other_accounts_and_newest_sessions(tmp_path):
+    store = Store(tmp_path / "pilot.sqlite3")
+    now = 1800000000
+    store.start_session("other", 202, now + 1800, now)
+    for index in range(12):
+        store.start_session(f"token-{index}", 101, now + 1800, now)
+    assert store.session_user("other", now) == 202
+    for index in range(12):
+        assert store.session_user(f"token-{index}", now) == (101 if index >= 4 else None)
+    assert store.session_user("token-11", now + 1800) is None
+
+
+def test_clock_rollback_drops_future_delivery(tmp_path):
+    store = Store(tmp_path / "pilot.sqlite3")
+    now = 1800000000
+    store.ingest_quote("BTC", Decimal("90"), now, now)
+    alert = store.create_alert(101, "BTC", "above", Decimal("100"), now)
+    assert store.ingest_quote("BTC", Decimal("110"), now + 10, now + 10) == 1
+    assert store.claim_delivery(now, frozenset({101})) is None
+    assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
