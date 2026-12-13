@@ -108,6 +108,20 @@ def check(browser, url, width):
     page.locator("#convert-asset").select_option("bitcoin")
     page.locator("#convert-amount").fill("2")
     expect(page.locator("#convert-result")).to_contain_text("200")
+    page.locator("#local-asset").select_option("bitcoin")
+    page.locator("#local-quantity").fill("2")
+    page.locator("#local-cost").fill("80")
+    page.get_by_role("button", name="Сохранить позицию").click()
+    expect(page.locator("#local-total")).to_contain_text("200")
+    expect(page.locator("#local-pnl")).to_contain_text("40")
+    page.locator("#local-asset").select_option("solana")
+    page.locator("#local-quantity").fill("1")
+    page.locator("#local-cost").fill("10")
+    page.get_by_role("button", name="Сохранить позицию").click()
+    expect(page.locator("#local-total")).to_have_text("—")
+    expect(page.locator("#local-pnl")).to_have_text("—")
+    page.get_by_role("button", name="Удалить SOL из портфеля").click()
+    expect(page.locator("#local-total")).to_contain_text("200")
     page.locator("#convert-asset").select_option("solana")
     expect(page.locator("#convert-result")).to_contain_text("Нужна свежая котировка")
     assert len(calls) == 1
@@ -131,6 +145,12 @@ def check(browser, url, width):
     assert len(calls) == 3
     page.reload()
     expect(page.get_by_role("button", name="SOL в избранном")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("BTC")
+    expect(page.locator("#local-total")).to_have_text("—")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Очистить портфель").click()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("Добавь первую позицию")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert len(calls) == 3
     assert not requested_external, requested_external
     assert not page_errors, page_errors
