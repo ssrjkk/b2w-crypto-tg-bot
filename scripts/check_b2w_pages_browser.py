@@ -5,6 +5,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import json
 import os
 import time
 
@@ -235,6 +236,54 @@ def check(browser, url, width):
     expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
     page.get_by_role("button", name="Удалить правило BTC", exact=False).click()
     expect(page.locator("#local-alert-rows")).to_contain_text("Нет ценовых правил")
+    assert len(alert_calls) == 2
+
+    # Export/import must preserve exact manual amounts and never send data to a provider.
+    page.locator("#local-asset").select_option("bitcoin")
+    page.locator("#local-quantity").fill("0,125")
+    page.locator("#local-cost").fill("80,50")
+    page.get_by_role("button", name="Сохранить позицию").click()
+    page.locator("#local-alert-threshold").fill("105")
+    page.get_by_role("button", name="Создать правило").click()
+    with page.expect_download() as backup:
+        page.get_by_role("button", name="Скачать JSON").click()
+    assert backup.value.suggested_filename == "b2w-workspace.json"
+    payload = backup.value.path().read_bytes()
+    state = json.loads(payload)
+    assert state["version"] == 1
+    assert state["favorites"] == ["solana"]
+    assert state["positions"] == [{"id": "bitcoin", "quantity": "0.125", "cost": "80.50"}]
+    assert len(state["alerts"]) == 1
+    assert set(state) == {"version", "favorites", "positions", "alerts"}
+
+    def select_backup(data):
+        page.locator("#workspace-file").set_input_files(
+            {"name": "workspace.json", "mimeType": "application/json", "buffer": data}
+        )
+
+    select_backup(b'{"version":2}')
+    expect(page.locator("#workspace-status")).to_contain_text("Импорт отклонён")
+    expect(page.locator("#workspace-preview")).to_be_hidden()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("BTC")
+    select_backup(payload)
+    expect(page.locator("#workspace-summary")).to_have_text("Избранное: 1 · позиции: 1 · правила: 1.")
+    page.get_by_role("button", name="Отменить импорт").click()
+    expect(page.locator("#workspace-preview")).to_be_hidden()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Удалить локальные данные").click()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("Добавь первую позицию")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Нет ценовых правил")
+    expect(page.get_by_role("button", name="SOL в избранном")).to_have_attribute("aria-pressed", "false")
+    select_backup(payload)
+    expect(page.locator("#workspace-preview")).to_be_visible()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("Добавь первую позицию")
+    page.get_by_role("button", name="Заменить рабочую копию").click()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("0.125")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
+    page.reload()
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("0.125")
+    expect(page.get_by_role("button", name="SOL в избранном")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
     assert len(alert_calls) == 2
     assert page.evaluate("walletCalls.length") == 0
     page.get_by_role("button", name="Подключить тестовый кошелёк").click()
