@@ -63,7 +63,7 @@ def check(browser, url, width):
     response = page.goto(url)
     assert response.status == 200
     headline = page.get_by_role("heading", level=1)
-    expect(headline).to_contain_text("Рынок шумит.")
+    expect(headline).to_have_text("Цены криптовалют, портфель и алерты")
     expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
     assert page.locator(".b2w-mark").evaluate("(img) => img.complete && img.naturalWidth > 0")
     assert page.evaluate("document.fonts.ready.then(()=>document.fonts.check('650 30px Literata'))")
@@ -436,7 +436,7 @@ def main():
                     no_js = browser.new_context(java_script_enabled=False)
                     page = no_js.new_page()
                     page.goto(url)
-                    expect(page.get_by_role("heading", level=1)).to_contain_text("Рынок шумит.")
+                    expect(page.get_by_role("heading", level=1)).to_have_text("Цены криптовалют, портфель и алерты")
                     expect(page.get_by_role("slider")).to_be_disabled()
                     expect(
                         page.get_by_text("Без JavaScript показан исходный пример.")
