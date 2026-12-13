@@ -64,6 +64,15 @@ def check(browser, url, width):
     assert response.status == 200
     headline = page.get_by_role("heading", level=1)
     expect(headline).to_have_text("Цены криптовалют, портфель и алерты")
+    expect(page.locator(".hero .lead")).to_contain_text("Регистрация не нужна")
+    expect(page.locator(".hero-disclosure")).to_contain_text("открытой вкладке")
+    expect(page.get_by_role("link", name="Смотреть котировки")).to_have_attribute("href", "#market")
+    expect(page.get_by_role("link", name="Добавить позиции")).to_have_attribute(
+        "href", "#local-portfolio"
+    )
+    for slogan in ("Рынок шумит", "Меньше шума", "Свои цифры отдельно от шума"):
+        assert slogan not in page.locator("main").inner_text()
+
     expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
     assert page.locator(".b2w-mark").evaluate("(img) => img.complete && img.naturalWidth > 0")
     assert page.evaluate("document.fonts.ready.then(()=>document.fonts.check('650 30px Literata'))")
@@ -100,10 +109,10 @@ def check(browser, url, width):
     for section, art in [
         ("#market .desk-head", "market"),
         (".history-desk", "history"),
-        ("#local-portfolio", "portfolio"),
-        ("#local-alerts", "alerts"),
-        ("#workspace", "workspace"),
-        ("#wallet", "wallet"),
+        ("#local-portfolio .allocation-panel", "portfolio"),
+        ("#local-alerts .alert-guide", "alerts"),
+        ("#workspace .workspace-panel", "workspace"),
+        ("#wallet .wallet-panel", "wallet"),
     ]:
         asset = ROOT / "docs" / "assets" / "editorial" / f"{art}.svg"
         svg = ET.fromstring(asset.read_text(encoding="utf-8"))
@@ -122,6 +131,14 @@ def check(browser, url, width):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if target := os.getenv("B2W_TEST_SCREENSHOTS"):
         page.screenshot(path=Path(target) / f"b2w-editorial-{width}.png", full_page=True)
+    assert page.locator(".object-cutout").count() == 4
+    for section in (".converter", "#local-alert-title", "#workspace-title", "#pilot-title"):
+        cutout = page.locator(f"{section} .object-cutout")
+        cutout.scroll_into_view_if_needed()
+        expect(cutout).to_be_visible()
+        expect(cutout).to_have_js_property("complete", True)
+        assert cutout.evaluate("(img) => img.naturalWidth > 0")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#market-refresh").scroll_into_view_if_needed()
     expect(page.locator("#market-rows tr")).to_have_count(8)
     page.get_by_label("Поиск актива").fill("solana")
