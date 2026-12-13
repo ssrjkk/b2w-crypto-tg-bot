@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
 <title>B2W · Личный обзор</title>
 <link rel="stylesheet" href="/mini-app/assets/b2w-fonts.css">
@@ -23,6 +23,19 @@
 .panel,.card,.editor{background:var(--sheet);border:1px solid var(--line);border-radius:0;padding:clamp(.85rem,3vw,1.3rem);min-width:0}.panel p+p,.card p+p{margin-top:.25rem}.notice{margin:.8rem 0}.notice:not(:empty){padding:.65rem .75rem;background:#e9eadf;border-inline-start:3px solid #677452}.notice.error{background:#f9e8e5;border-color:var(--error);color:var(--error)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem}.card h3{font-weight:700}.card .number{font-size:clamp(1.4rem,5vw,2rem);font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.chip{display:inline-flex;font-weight:650;font-size:.78rem;line-height:1.35;align-items:center;border:1px solid var(--line);border-radius:0;padding:.19rem .48rem}.chip.good{background:#efede2;border-color:var(--line)}.chip.warn{color:var(--amber);background:var(--amber-bg);border-color:#d5b57a}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:.65rem;flex-wrap:wrap}.stack{display:grid;gap:.6rem}.actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.65rem}
 .btn{min-height:44px;display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--line);border-radius:0;padding:.35rem .65rem;background:var(--sheet);text-decoration:none;font-size:.9rem}.btn.primary{background:var(--lime);border-color:#a7bb72;font-weight:700}.editor{margin:.8rem 0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.6rem;margin:.65rem 0}.fields label{min-width:0;font-size:.9rem;color:var(--muted);display:grid;gap:.25rem}.fields input,.fields select{min-width:0;width:100%;min-height:44px;padding:.4rem;border:1px solid var(--line);border-radius:0;background:#fff;color:#171812;font-size:1rem}
 .list{margin:0;padding:0;list-style:none}.list>li+li{margin-top:.5rem}dl.values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1rem;margin:.55rem 0}.values dt{font-size:.83rem;color:var(--muted)}.values dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.list dd{margin:0}.footer{margin:1.7rem 0 0;border-top:1px solid var(--line);padding-top:.7rem;color:var(--muted);font-size:.85rem}.chart{display:block;width:100%;height:5rem;margin:.3rem 0}.chart circle{fill:#53720b}.card details{margin-top:.6rem}.watch .btn{min-height:44px}.empty{border:1px dashed var(--line);border-radius:0;padding:.75rem;color:var(--muted)}
+
+/* Fixed contrast-checked B2W palettes, selected by Telegram or system preference. */
+:root[data-theme="dark"]{color-scheme:dark;--ink:#f1f2e8;--paper:#141610;--sheet:#20241b;--canvas:#292d22;--line:#616756;--muted:#c3c8b9;--focus:#c7fc09;--amber:#f1cf84;--amber-bg:#3a2e16;--error:#ffb4ac}
+:root[data-theme="dark"] .masthead{color:#f7f4ea;border-bottom:1px solid var(--line)}
+:root[data-theme="dark"] .fields input,:root[data-theme="dark"] .fields select{background:#141610;color:var(--ink)}
+:root[data-theme="dark"] .btn.primary{color:#171815}
+:root[data-theme="dark"] .chip.good{background:#303b1e;color:#e0f6b6}
+:root[data-theme="dark"] .chip.warn{border-color:#97783a}
+:root[data-theme="dark"] .notice:not(:empty){background:#303b1e;border-color:#a5c65e;color:var(--ink)}
+:root[data-theme="dark"] .notice.error{background:#482725;border-color:var(--error);color:var(--error)}
+:root[data-theme="dark"] :focus-visible{outline-color:var(--focus)}
+:root[data-theme="dark"] .chart circle{fill:var(--lime)}
+#market-items{margin-top:.75rem}
 </style>
 </head>
 <body>
