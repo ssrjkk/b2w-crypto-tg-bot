@@ -11,6 +11,15 @@
     const decimals=digits.slice(-18).replace(/0+$/,'');
     return digits.slice(0,-18)+(decimals?'.'+decimals:'')+' ETH (testnet)';
   }
+  async function rpc(p,method,params,timeout=15000){
+    let timer;
+    try{
+      return await Promise.race([
+        Promise.resolve().then(()=>p.request(params?{method,params}:{method})),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),timeout);})
+      ]);
+    }finally{clearTimeout(timer);}
+  }
   function clear(message){
     ++epoch;connected=false;account=null;requestingPermission=false;
     $('wallet-address').textContent='—';$('wallet-balance').textContent='—';
@@ -39,22 +48,22 @@
     try{
       const p=provider;
       if(!p||typeof p.request!=='function')throw Error('provider');
-      const firstChain=await p.request({method:'eth_chainId'});
+      const firstChain=await rpc(p,'eth_chainId');
       if(ticket!==epoch)return;
       if(firstChain!==chain){clear('Выбери Base Sepolia (84532) в кошельке вручную. Основная сеть не поддерживается.');return;}
       requestingPermission=requestAccounts;
-      const list=await p.request({method:requestAccounts?'eth_requestAccounts':'eth_accounts'});
+      const list=await rpc(p,requestAccounts?'eth_requestAccounts':'eth_accounts',undefined,requestAccounts?120000:15000);
       if(ticket!==epoch)return;
       requestingPermission=false;
       if(!Array.isArray(list)||!address(list[0])){clear('Адрес недоступен. Подключи аккаунт в кошельке.');return;}
       const selected=list[0];
       if(!requestAccounts&&selected.toLowerCase()!==account?.toLowerCase()){clear('Аккаунт изменился. Подключись заново.');return;}
-      const actualChain=await p.request({method:'eth_chainId'});
+      const actualChain=await rpc(p,'eth_chainId');
       if(ticket!==epoch)return;
       if(actualChain!==chain){clear('Сеть изменилась. Выбери Base Sepolia.');return;}
-      const balance=await p.request({method:'eth_getBalance',params:[selected,'latest']});
+      const balance=await rpc(p,'eth_getBalance',[selected,'latest']);
       if(ticket!==epoch)return;
-      const [finalChain,finalAccounts]=await Promise.all([p.request({method:'eth_chainId'}),p.request({method:'eth_accounts'})]);
+      const [finalChain,finalAccounts]=await Promise.all([rpc(p,'eth_chainId'),rpc(p,'eth_accounts')]);
       if(ticket!==epoch)return;
       if(finalChain!==chain||!Array.isArray(finalAccounts)||!address(finalAccounts[0])||finalAccounts[0].toLowerCase()!==selected.toLowerCase()){
         clear('Сеть или аккаунт изменились во время запроса.');return;
@@ -66,7 +75,7 @@
       $('wallet-refresh').disabled=false;
     }catch(error){
       if(ticket!==epoch)return;
-      clear(error?.code===4001?'Подключение отклонено пользователем.':'Не удалось прочитать кошелёк. Проверь расширение и сеть.');
+      clear(error?.code===4001?'Подключение отклонено пользователем.':error?.message==='timeout'?'Кошелёк не ответил вовремя. Проверь расширение перед повторным подключением.':'Не удалось прочитать кошелёк. Проверь расширение и сеть.');
     }
   }
   $('wallet-connect').disabled=false;
