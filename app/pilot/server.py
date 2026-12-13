@@ -240,6 +240,12 @@ def session(body: InitData, request: Request):
     return result
 
 
+@routes.get("/api/pilot/status")
+def market_status(request: Request, _uid: int = Depends(own_user)):
+    status = get_store(request).market_status(now(request))
+    return {**status, "last_cycle_at": _iso(status["last_cycle_at"])}
+
+
 @routes.get("/api/pilot/market")
 def market(request: Request, _uid: int = Depends(own_user)):
     items = get_store(request).market(now(request))
