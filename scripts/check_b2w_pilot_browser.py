@@ -341,6 +341,42 @@ try:
             expect(page.get_by_text("Ручных записей пока нет.")).to_be_visible()
             page.get_by_role("button", name="Подтвердить импорт").click()
             expect(page.locator("#total-value")).to_have_text("404 USD")
+
+            # Hold a GET snapshot across a newer position save.
+            held = []
+            portfolio_url = base + "/api/pilot/portfolio"
+
+            def hold_old_portfolio(route):
+                if route.request.method == "GET" and not held:
+                    held.append(route)
+                else:
+                    route.continue_()
+
+            page.route(portfolio_url, hold_old_portfolio)
+            page.get_by_role("button", name="Рынок", exact=True).click()
+            page.get_by_role("button", name="Портфель", exact=True).click()
+            page.get_by_label("Количество").fill("5")
+            page.get_by_label("Средняя цена, USD").fill("90")
+            page.get_by_role("button", name="Сохранить запись").click()
+            expect(page.locator("#total-value")).to_have_text("505 USD")
+            assert len(held) == 1
+            with page.expect_response(
+                lambda r: r.url == portfolio_url and r.request.method == "GET"
+            ) as older:
+                held[0].fulfill(
+                    json={
+                        "items": [
+                            {"symbol": "BTC", "quantity": "4", "average_cost": "90",
+                             "price": "101", "value": "404", "pnl": "44", "stale": False}
+                        ],
+                        "total_value": "404",
+                    }
+                )
+            older.value.finished()
+            page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+            expect(page.locator("#total-value")).to_have_text("505 USD")
+            expect(page.get_by_role("button", name="Портфель", exact=True)).to_be_enabled()
+            page.unroute(portfolio_url, hold_old_portfolio)
             assert not failures, failures
             if out := os.getenv("B2W_TEST_SCREENSHOTS"):
                 target = Path(out)
