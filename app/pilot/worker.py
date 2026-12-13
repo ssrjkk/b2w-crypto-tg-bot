@@ -20,6 +20,7 @@ TELEGRAM_BOT_URL = "https://api.telegram.org"
 COINS = {"bitcoin": "BTC", "ethereum": "ETH"}
 MAX_QUOTE_AGE = 300
 POLL_INTERVAL = 60
+_MAX_FEED_BYTES = 65536
 DELIVERY_BATCH = 20
 CHAT_ID_MAX = (1 << 52) - 1
 TOKEN_PATTERN = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
@@ -94,25 +95,39 @@ def _fresh(observed_at: int, now: int) -> bool:
     return 0 < observed_at <= now and now - observed_at <= MAX_QUOTE_AGE
 
 
+def _read_feed(response: httpx.Response) -> bytes:
+    body = bytearray()
+    for chunk in response.iter_bytes(chunk_size=4096):
+        if len(body) + len(chunk) > _MAX_FEED_BYTES:
+            raise ValueError("Pilot feed exceeds response limit")
+        body.extend(chunk)
+    return bytes(body)
+
+
 def poll_quotes(
     http: httpx.Client, clock: Callable[[], int] = _epoch, key: str | None = None
 ) -> tuple[Quote, ...]:
     """Read USD quotes with CoinGecko's observation timestamps, never the poll time."""
     try:
-        response = http.get(
+        headers = {"Accept-Encoding": "identity"}
+        if key:
+            headers["x-cg-demo-api-key"] = key
+        with http.stream(
+            "GET",
             COINGECKO_PRICE_URL,
             params={
                 "ids": ",".join(COINS),
                 "vs_currencies": "usd",
                 "include_last_updated_at": "true",
             },
-            headers={"x-cg-demo-api-key": key} if key else None,
+            headers=headers,
             follow_redirects=False,
-        )
-        if not response.is_success:
-            LOG.warning("Pilot price feed returned HTTP %d", response.status_code)
-            return ()
-        body = json.loads(response.content, parse_float=Decimal)
+        ) as response:
+            if not response.is_success:
+                LOG.warning("Pilot price feed returned HTTP %d", response.status_code)
+                return ()
+            raw = _read_feed(response)
+        body = json.loads(raw, parse_float=Decimal)
     except (httpx.RequestError, ValueError, InvalidOperation, RecursionError):
         LOG.warning("Pilot price feed unavailable or malformed")
         return ()
