@@ -68,7 +68,7 @@ try:
         guest_page = guest.new_page()
         guest_page.goto(base + "/mini-app/?view=journal")
         expect(guest_page.get_by_role("heading", name="Публичное демо")).to_be_visible()
-        expect(guest_page.get_by_role("link", name="Открыть публичное демо")).to_be_visible()
+        expect(guest_page.get_by_role("link", name="Открыть сайт B2W")).to_be_visible()
         expect(guest_page.locator("#operations-panel")).not_to_be_visible()
         assert guest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         guest.close()
