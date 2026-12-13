@@ -339,6 +339,7 @@
   }
   let historyBusy=false;
   const historyCache=new Map();
+  let displayedHistory=null;
   function historySelection() {
     return [$('history-asset').value,Number($('history-days').value)];
   }
@@ -349,6 +350,10 @@
       12+616*(at-first[0])/(last[0]-first[0]),
       hi===lo?110:20+180*(hi-price)/(hi-lo)
     ]);
+    displayedHistory={points,coords,id,days};
+    $('history-point').max=String(points.length-1);
+    $('history-point').value=String(points.length-1);
+    inspectHistory(points.length-1);
     const line=coords.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ');
     $('history-line').setAttribute('points',line);
     $('history-fill').setAttribute('d','M12 200 L'+line.replaceAll(' ',' L')+' L628 200 Z');
@@ -365,11 +370,62 @@
     $('history-data').hidden=false;
     $('history-status').textContent=symbol+' · CoinGecko · '+points.length+' точек · местное время. Последнее наблюдение: '+new Date(last[0]).toLocaleString('ru-RU')+'.';
   }
+  function inspectHistory(index){
+    if(!displayedHistory)return;
+    const {points,coords}=displayedHistory;
+    const i=Math.max(0,Math.min(points.length-1,Math.round(index)));
+    if(!Number.isFinite(i))return;
+    const [at,price]=points[i],[x,y]=coords[i];
+    $('history-point').value=String(i);
+    for(const attr of ['x1','x2'])$('history-cursor').setAttribute(attr,String(x));
+    $('history-dot').setAttribute('cx',String(x));$('history-dot').setAttribute('cy',String(y));
+    const label=new Date(at).toLocaleString('ru-RU')+' · '+money.format(price);
+    $('history-point-value').textContent=label;
+    $('history-point').setAttribute('aria-valuetext',label);
+  }
+  $('history-point').addEventListener('input',()=>inspectHistory(Number($('history-point').value)));
+  $('history-chart').addEventListener('pointermove',event=>{
+    if(event.pointerType!=='mouse'||!displayedHistory)return;
+    const matrix=$('history-chart').getScreenCTM();
+    if(!matrix)return;
+    const x=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()).x;
+    const coords=displayedHistory.coords;
+    let low=0,high=coords.length-1;
+    while(low<high){const mid=(low+high)>>1;if(coords[mid][0]<x)low=mid+1;else high=mid;}
+    inspectHistory(low>0&&Math.abs(coords[low-1][0]-x)<Math.abs(coords[low][0]-x)?low-1:low);
+  });
+  $('history-export').addEventListener('click',()=>{
+    if(!displayedHistory||$('history-data').hidden)return;
+    const {points,id,days}=displayedHistory;
+    const csv='timestamp_utc,price_usd\r\n'+points.map(([at,price])=>new Date(at).toISOString()+','+String(price)).join('\r\n')+'\r\n';
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=node('a','');
+    link.href=url;link.download='b2w-'+id+'-'+days+'d.csv';document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
   function selectHistory() {
+    displayedHistory=null;
     $('history-data').hidden=true;
     const [id,days]=historySelection(),entry=historyCache.get(id+':'+days);
     if(entry&&performance.now()-entry.loaded<300000)showHistory(entry.points,id,days);
     else $('history-status').textContent='Нажми «Загрузить график», чтобы запросить историю.';
+  }
+  async function boundedJson(response,maxBytes){
+    if(!response.body)throw Error('Missing response body');
+    const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+    let size=0,text='';
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>maxBytes)throw Error('Response too large');
+        text+=decoder.decode(value,{stream:true});
+      }
+      return JSON.parse(text+decoder.decode());
+    }catch(err){
+      void reader.cancel().catch(()=>{});
+      throw err;
+    }finally{reader.releaseLock();}
   }
   async function refreshHistory() {
     if(historyBusy||busy)return;
@@ -381,7 +437,7 @@
     if(remaining>0){$('history-status').textContent='Лимит запросов. Повтори через '+Math.ceil(remaining/1000)+' сек.';return;}
     historyBusy=true;lastAttempt=performance.now();
     $('history-refresh').disabled=true;$('market-refresh').disabled=true;
-    $('history-data').hidden=true;$('history-status').textContent='Запрашиваем исторические цены…';
+    displayedHistory=null;$('history-data').hidden=true;$('history-status').textContent='Запрашиваем исторические цены…';
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
     try {
       const response=await fetch('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days='+days,
@@ -391,7 +447,7 @@
         retryAfter=performance.now()+Math.max(60,Math.min(3600,seconds))*1000;
       }
       if(!response.ok)throw Error('HTTP '+response.status);
-      const data=await response.json(),now=Date.now(),unique=new Map();
+      const data=await boundedJson(response,1048576),now=Date.now(),unique=new Map();
       if(!Array.isArray(data?.prices)||data.prices.length>10000)throw Error('Invalid history');
       for(const p of data.prices) {
         if(Array.isArray(p)&&Number.isSafeInteger(p[0])&&p[0]>=now-(days+1)*86400000&&p[0]<=now+30000
@@ -425,7 +481,7 @@
         retryAfter=performance.now()+Math.max(60,Math.min(3600,seconds))*1000;
       }
       if(!response.ok)throw Error('HTTP '+response.status);
-      const data=await response.json(),next=new Map();
+      const data=await boundedJson(response,65536),next=new Map();
       for(const [id] of assets){
         const q=data?.[id],at=q?.last_updated_at*1000;
         if(typeof q?.usd!=='number'||!Number.isFinite(q.usd)||q.usd<=0||q.usd>1e12||!Number.isSafeInteger(q.last_updated_at)||at<=0||at>Date.now()+30000)continue;
