@@ -8,7 +8,8 @@ window.addEventListener('DOMContentLoaded', () => {
     document.documentElement.dataset.theme=scheme==='dark'||(scheme!=='light'&&systemTheme.matches)?'dark':'light';
   }
   applyTheme();
-  systemTheme.addEventListener('change',applyTheme);
+  if(systemTheme.addEventListener)systemTheme.addEventListener('change',applyTheme);
+  else systemTheme.addListener?.(applyTheme);
   try{tg?.onEvent?.('themeChanged',applyTheme);}catch{}
   const $=id=>document.getElementById(id);
   const views=['market','alerts','portfolio'];
