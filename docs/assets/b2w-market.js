@@ -13,6 +13,7 @@
   const percent = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2,signDisplay:'exceptZero'});
   let favorites = new Set(), quotes = new Map(), lastAttempt = -Infinity, busy = false, failed = false;
   let retryAfter = 0;
+  let autoDue=Infinity;
   const portfolioKey = 'b2w-local-portfolio-v1';
   const positions = new Map();
   function validAmount(value,zero=false) {
@@ -59,7 +60,15 @@
     }
     return {fav,pos,rules};
   }
-  function adoptWorkspace(state){
+  function adoptWorkspace(state,preserveBaseline=false){
+    if(preserveBaseline){
+      const previous=new Map(localAlerts.map(a=>[a.id,a]));
+      for(const rule of state.rules){
+        const old=previous.get(rule.id);
+        if(old&&!old.hit&&!rule.hit&&old.asset===rule.asset&&old.direction===rule.direction&&old.threshold===rule.threshold)
+          rule.baseline=old.baseline;
+      }
+    }
     favorites=state.fav;
     positions.clear();for(const [id,p] of state.pos)positions.set(id,p);
     localAlerts=state.rules;
@@ -127,7 +136,7 @@
       if(event.key!==workspaceKey&&event.key!==null)return;
       try{
         const raw=localStorage.getItem(workspaceKey);
-        adoptWorkspace(raw===null?{fav:new Set(),pos:new Map(),rules:[]}:validateWorkspace(JSON.parse(raw)));
+        adoptWorkspace(raw===null?{fav:new Set(),pos:new Map(),rules:[]}:validateWorkspace(JSON.parse(raw)),true);
         discardPreview();render();
         $('workspace-status').textContent='Рабочая копия обновлена из другой вкладки.';
       }catch{$('workspace-status').textContent='Не удалось прочитать изменение другой вкладки.';}
@@ -207,7 +216,7 @@
   const changes = id => fresh(quotes.get(id)) ? quotes.get(id).change : null;
   function updateStatus() {
     if (busy || failed || !quotes.size) return;
-    $('market-status').textContent='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'. Обновление вручную.';
+    $('market-status').textContent='CoinGecko · свежие котировки: '+[...quotes.values()].filter(fresh).length+' из '+assets.length+'.';
   }
   function node(tag,value,cls) {
     const n = document.createElement(tag); n.textContent = value;
@@ -469,7 +478,9 @@
   async function refresh() {
     if(busy||historyBusy)return;
     if(performance.now()-lastAttempt<30000 || performance.now()<retryAfter){$('market-status').textContent='Лимит запросов. Повторите через '+Math.ceil(Math.max(30000-(performance.now()-lastAttempt),retryAfter-performance.now())/1000)+' сек.';return;}
-    busy=true;lastAttempt=performance.now();$('market-refresh').disabled=true;$('history-refresh').disabled=true;
+    busy=true;lastAttempt=performance.now();
+    if($('market-auto').checked)autoDue=lastAttempt+60000;
+    $('market-refresh').disabled=true;$('history-refresh').disabled=true;
     $('market-status').textContent='Запрашиваем CoinGecko…';
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
     try {
@@ -535,7 +546,26 @@
     a.baseline=baselineFor(a);localAlerts.push(a);saveAlerts('Правило создано.');renderAlerts();
   });
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();updateStatus();}});
+  function autoTick(){
+    if(!$('market-auto').checked){$('market-auto-status').textContent='Выключено. Котировки запрашиваются вручную.';return;}
+    if(document.hidden){$('market-auto-status').textContent='Приостановлено: вкладка скрыта.';return;}
+    if(busy||historyBusy){$('market-auto-status').textContent='Ожидаем завершения запроса.';return;}
+    const remaining=Math.max(autoDue,lastAttempt+30000,retryAfter)-performance.now();
+    if(remaining>0){$('market-auto-status').textContent='Следующее обновление через '+Math.ceil(remaining/1000)+' сек.';return;}
+    autoDue=performance.now()+60000;
+    void refresh();
+  }
+  $('market-auto').disabled=false;
+  $('market-auto').checked=false;
+  $('market-auto').addEventListener('change',()=>{
+    autoDue=$('market-auto').checked?performance.now()+60000:Infinity;
+    autoTick();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden){render();updateStatus();}
+    autoTick();
+  });
+  setInterval(autoTick,1000);
   setInterval(()=>{if(quotes.size&&!document.hidden){render();updateStatus();}},15000);
   initWorkspace();
   render();
