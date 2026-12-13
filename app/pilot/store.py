@@ -260,33 +260,37 @@ class Store:
         return self.watchlist(user)
 
     def portfolio(self, user: int, now: int) -> dict:
-        market = {row["symbol"]: row for row in self.market(now)}
+        # One read snapshot: positions and prices must refer to the same database state.
         with self._connection() as con:
+            con.execute("BEGIN")
             positions = con.execute(
-                "SELECT symbol, quantity, average_cost FROM positions WHERE user_id=? ORDER BY symbol",
+                """SELECT p.symbol, p.quantity, p.average_cost, q.price, q.observed_at
+                   FROM positions p LEFT JOIN quotes q ON p.symbol=q.symbol
+                   WHERE p.user_id=? ORDER BY p.symbol""",
                 (user,),
             ).fetchall()
         items, total, complete = [], Decimal(0), bool(positions)
         for row in positions:
-            data = dict(row)
-            quote = market[data["symbol"]]
+            quantity, cost = Decimal(row["quantity"]), Decimal(row["average_cost"])
+            stale = row["observed_at"] is None or not is_fresh(row["observed_at"], now)
             value = pnl = None
-            if not quote["stale"] and quote["price"] is not None:
-                quantity = Decimal(data["quantity"])
+            if not stale and row["price"] is not None:
                 with localcontext() as ctx:
                     ctx.prec = 60
-                    value = Decimal(quote["price"]) * quantity
-                    pnl = value - Decimal(data["average_cost"]) * quantity
+                    value = Decimal(row["price"]) * quantity
+                    pnl = value - cost * quantity
                     total += value
             else:
                 complete = False
             items.append(
                 {
-                    **data,
-                    "price": quote["price"],
+                    "symbol": row["symbol"],
+                    "quantity": row["quantity"],
+                    "average_cost": row["average_cost"],
+                    "price": row["price"],
                     "value": number_text(value) if value is not None else None,
                     "pnl": number_text(pnl) if pnl is not None else None,
-                    "stale": quote["stale"],
+                    "stale": stale,
                 }
             )
         return {"items": items, "total_value": number_text(total) if complete else None}
