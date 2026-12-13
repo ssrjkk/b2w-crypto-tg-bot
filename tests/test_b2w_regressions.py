@@ -341,3 +341,43 @@ def test_clock_rollback_reaps_future_delivery_claim(tmp_path):
     assert store.claim_delivery(now + 11, frozenset({101})) is not None
     store.reap_uncertain(now)
     assert store.alert_events(101, alert["id"])[0]["status"] == "failed"
+
+def test_portfolio_snapshot_preserves_contract_and_owner_scope(tmp_path):
+    now = 1800000000
+    store = Store(tmp_path / "pilot.sqlite3")
+    store.change_position(101, "BTC", Decimal("2"), Decimal("80"), now)
+    store.change_position(101, "ETH", Decimal("3"), Decimal("40"), now)
+    store.change_position(202, "BTC", Decimal("99"), Decimal("1"), now)
+    store.ingest_quote("BTC", Decimal("100"), now, now)
+
+    partial = store.portfolio(101, now)
+    assert partial == {
+        "items": [
+            {
+                "symbol": "BTC",
+                "quantity": "2",
+                "average_cost": "80",
+                "price": "100",
+                "value": "200",
+                "pnl": "40",
+                "stale": False,
+            },
+            {
+                "symbol": "ETH",
+                "quantity": "3",
+                "average_cost": "40",
+                "price": None,
+                "value": None,
+                "pnl": None,
+                "stale": True,
+            },
+        ],
+        "total_value": None,
+    }
+    store.ingest_quote("ETH", Decimal("50"), now, now)
+    assert store.portfolio(101, now)["total_value"] == "350"
+    assert store.portfolio(202, now)["total_value"] == "9900"
+    assert store.portfolio(303, now) == {"items": [], "total_value": None}
+    expired = store.portfolio(101, now + 301)
+    assert expired["total_value"] is None
+    assert all(row["stale"] and row["value"] is None for row in expired["items"])
