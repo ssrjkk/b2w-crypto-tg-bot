@@ -79,7 +79,9 @@
     try{
       const raw=localStorage.getItem(workspaceKey);
       if(raw!==null)adoptWorkspace(validateWorkspace(JSON.parse(raw)));
-      else if(favorites.size||positions.size||localAlerts.length)persistWorkspace();
+      else if(favorites.size||positions.size||localAlerts.length){
+        if(!persistWorkspace())$('workspace-status').textContent='Перенос старых локальных записей не подтверждён. Сохрани резервную копию.';
+      }
     }catch{
       $('workspace-status').textContent='Сохранённую копию не удалось прочитать. Можно восстановить данные из JSON.';
     }
@@ -188,12 +190,13 @@
     if(Array.isArray(saved)) {
       const seen=new Set();
       for(const a of saved.slice(0,20)) {
-        if(!a||typeof a.id!=='string'||!/^\d+-\d+$/.test(a.id)||seen.has(a.id)
+        if(!a||typeof a.id!=='string'||!/^\d{1,16}-\d{1,10}$/.test(a.id)||seen.has(a.id)
           ||!assets.some(x=>x[0]===a.asset)||!['above','below'].includes(a.direction)
           ||!validAmount(a.threshold))continue;
         seen.add(a.id);
         const hit=a.hit&&Number.isSafeInteger(a.hit.at)&&a.hit.at>0&&a.hit.at<=Date.now()+30000
           &&typeof a.hit.price==='number'&&Number.isFinite(a.hit.price)&&a.hit.price>0&&a.hit.price<=1e12
+          &&(a.direction==='above'?a.hit.price>=Number(a.threshold):a.hit.price<=Number(a.threshold))
           ?{at:a.hit.at,price:a.hit.price}:null;
         localAlerts.push({id:a.id,asset:a.asset,direction:a.direction,threshold:a.threshold,hit,baseline:null});
       }
