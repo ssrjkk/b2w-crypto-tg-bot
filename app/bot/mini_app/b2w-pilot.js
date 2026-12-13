@@ -120,7 +120,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function hasSymbol(v){return symbols.includes(v);}
   function placeholder(box,text){box.replaceChildren(e(box.tagName==='UL'?'li':'p',text,'empty'));}
   function controls(busy){
-    $('pilot').querySelectorAll('button:not([data-view]), input, select').forEach(n=>{n.disabled=busy;});
+    $('pilot').querySelectorAll('button, input, select').forEach(n=>{n.disabled=busy;});
   }
   async function mutate(op,after,label,busyLabel='Сохраняем…'){
     if(locked||!accessToken)return;
@@ -128,6 +128,9 @@ window.addEventListener('DOMContentLoaded', () => {
     try{
       const data=await op();
       if(!accessToken||g!==generation)return;
+      // An older GET may have captured state before the mutation committed.
+      // Invalidate all outstanding view reads before rendering its response.
+      for(const target of views)++serial[target];
       await after(data);
       if(accessToken&&g===generation)notice(label);
     }catch(err){
@@ -399,7 +402,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
   function changeView(name){
-    if(!views.includes(name))return;
+    if(locked||!views.includes(name))return;
     view=name;
     for(const x of views)$(x+'-view').hidden=x!==name;
     for(const tab of tabs){
