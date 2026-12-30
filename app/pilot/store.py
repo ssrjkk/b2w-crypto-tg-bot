@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS position_history (
 );
 CREATE INDEX IF NOT EXISTS pilot_position_history_owner ON position_history(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS pilot_position_history_date ON position_history(user_id, changed_at);
+CREATE TABLE IF NOT EXISTS position_history_retention (
+    user_id INTEGER PRIMARY KEY, omitted_from INTEGER NOT NULL, omitted_through INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, symbol TEXT NOT NULL,
     direction TEXT NOT NULL, threshold TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
@@ -386,7 +389,18 @@ class Store:
             oldest = con.execute(
                 "SELECT MIN(changed_at), COUNT(*) FROM position_history WHERE user_id=?", (user,)
             ).fetchone()
+            omitted = con.execute(
+                "SELECT omitted_from, omitted_through FROM position_history_retention WHERE user_id=?",
+                (user,),
+            ).fetchone()
+            # Retention follows insertion order while the report follows UTC
+            # timestamps. After a clock rollback the oldest retained timestamp
+            # is not a reliable upper bound on discarded edits.
             capped = oldest[1] >= POSITION_HISTORY_LIMIT and start <= oldest[0]
+            if omitted is not None:
+                capped = capped or (
+                    start <= omitted["omitted_through"] and through >= omitted["omitted_from"]
+                )
             rows = con.execute(
                 """SELECT date(changed_at, 'unixepoch') AS day, symbol,
                           SUM(CASE WHEN action='added' THEN 1 ELSE 0 END) AS added,
@@ -452,12 +466,29 @@ class Store:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (user, symbol, now, action, *(tuple(old) if old else (None, None)), *new),
         )
-        con.execute(
-            """DELETE FROM position_history WHERE user_id=? AND id <= (
-                SELECT id FROM position_history WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET ?
-            )""",
-            (user, user, POSITION_HISTORY_LIMIT),
-        )
+        cutoff = con.execute(
+            """SELECT id FROM position_history WHERE user_id=?
+               ORDER BY id DESC LIMIT 1 OFFSET ?""",
+            (user, POSITION_HISTORY_LIMIT),
+        ).fetchone()
+        if cutoff is not None:
+            # Record the range of discarded timestamps before deleting rows,
+            # atomically with the position write. Keep it through backups.
+            omitted = con.execute(
+                "SELECT MIN(changed_at), MAX(changed_at) FROM position_history WHERE user_id=? AND id<=?",
+                (user, cutoff["id"]),
+            ).fetchone()
+            con.execute(
+                """INSERT INTO position_history_retention VALUES (?, ?, ?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                   omitted_from=min(omitted_from, excluded.omitted_from),
+                   omitted_through=max(omitted_through, excluded.omitted_through)""",
+                (user, omitted[0], omitted[1]),
+            )
+            con.execute(
+                "DELETE FROM position_history WHERE user_id=? AND id<=?",
+                (user, cutoff["id"]),
+            )
 
     def position_history(self, user: int, limit: int = POSITION_HISTORY_LIMIT) -> list[dict]:
         with self._connection() as con:
