@@ -34,10 +34,20 @@ window.addEventListener('DOMContentLoaded', () => {
   function button(text,fn,cls='btn'){
     const n=e('button',text,cls);n.type='button';n.addEventListener('click',fn);return n;
   }
-  function dollars(v){return v==null?'—':number(v)+' USD';}
+  function dollars(v){const value=number(v);return value==='—'?value:value+' USD';}
   function number(v){
-    if(v==null||v==='')return '—';
-    const n=Number(v);return Number.isFinite(n)?fmt.format(n):String(v);
+    if(typeof v==='number')return Number.isFinite(v)?fmt.format(v):'—';
+    if(typeof v!=='string')return '—';
+    const m=/^(-?)(\d+)(?:\.(\d+))?$/.exec(v);
+    if(!m)return '—';
+    // The API supplies exact Decimal strings, including values above the safe
+    // precision of Number. Round to eight display places with integer arithmetic.
+    const fraction=m[3]||'', scale=100000000n;
+    const tail=BigInt((fraction+'00000000').slice(0,8));
+    const scaled=BigInt(m[2])*scale+tail+(fraction.length>8&&fraction[8]>='5'?1n:0n);
+    const rest=String(scaled%scale).padStart(8,'0').replace(/0+$/,'');
+    const sign=m[1]&&scaled!==0n?'-':'';
+    return sign+fmt.format(scaled/scale)+(rest?','+rest:'');
   }
   function date(v){if(!v)return '—';const x=new Date(v);return Number.isNaN(x.getTime())?'—':dt.format(x);}
   function notice(text='',bad=false){$('notice').textContent=text;$('notice').classList.toggle('error',bad);}
