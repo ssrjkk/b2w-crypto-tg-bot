@@ -1,7 +1,9 @@
 """Offline acceptance tests for the private B2W monitoring pilot."""
 
+import csv
 import hashlib
 import hmac
+import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -551,3 +553,38 @@ def test_journal_rejects_future_oversales_bad_fees_and_backdating(tmp_path):
         loss = _op("2026-12-10", 8, side="sell", price="80", fee="2")
         assert client.post(base, headers=auth, json=loss).status_code == 201
         assert client.get(base, headers=auth).json()["realized_usd"] == "-22.00"
+
+
+def test_empty_activity_csv_preserves_period_and_history_limit(tmp_path, monkeypatch):
+    import app.pilot.store as storage
+
+    monkeypatch.setattr(storage, "POSITION_HISTORY_LIMIT", 1)
+    stamp = 1_800_000_000
+    start = stamp - stamp % 86400
+    db = tmp_path / "empty-activity.db"
+    with TestClient(create_app(Config(True, str(db), TOKEN, SECRET, IDS), lambda: stamp)) as client:
+        owner, other = login(client, 101, stamp), login(client, 202, stamp)
+        store = Store(db)
+        # The only retained edit is outside today's report after wall-clock rollback.
+        store.change_position(101, "BTC", Decimal(1), Decimal(90), stamp)
+        store.change_position(101, "BTC", Decimal(2), Decimal(90), start - 1)
+        base = "/api/pilot/portfolio/activity"
+        for headers, capped in ((owner, True), (other, False)):
+            report = client.get(f"{base}?days=1", headers=headers).json()
+            assert report["items"] == []
+            assert report["history_limit_reached"] is capped
+            res = client.get(f"{base}.csv?days=1", headers=headers)
+            assert res.status_code == 200
+            rows = list(csv.DictReader(io.StringIO(res.text)))
+            assert rows == [
+                {
+                    "period_start_utc": report["start_at"],
+                    "period_through_utc": report["through_at"],
+                    "history_limit_reached": str(capped),
+                    "day": "",
+                    "symbol": "",
+                    "added": "",
+                    "updated": "",
+                    "removed": "",
+                }
+            ]

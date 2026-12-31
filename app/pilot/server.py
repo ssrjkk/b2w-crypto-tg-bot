@@ -537,6 +537,17 @@ def export_portfolio_activity(
     writer = csv.writer(output)
     columns = ("day", "symbol", "added", "updated", "removed")
     writer.writerow(("period_start_utc", "period_through_utc", "history_limit_reached", *columns))
+    # Keep the period and completeness flag even when no retained events match.
+    # Empty event columns identify a metadata-only row, not a zero-count event.
+    if not report["items"]:
+        writer.writerow(
+            (
+                report["start_at"],
+                report["through_at"],
+                report["history_limit_reached"],
+                *("" for _ in columns),
+            )
+        )
     for row in report["items"]:
         writer.writerow(
             (

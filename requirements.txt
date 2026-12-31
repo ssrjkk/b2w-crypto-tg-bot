@@ -1,5 +1,5 @@
 fastapi>=0.109.0
-aiogram>=3.4.0
+aiogram>=3.33.0
 httpx>=0.26.0
 pydantic>=2.5.0
 pydantic-settings>=2.1.0
