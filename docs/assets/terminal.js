@@ -113,6 +113,7 @@
       el('shade').setAttribute('visibility',active?'visible':'hidden');
     }
     updateMetrics();
+    updateAverages();
     if(line){
       line.setAttribute('visibility',active?'visible':'hidden');
       line.setAttribute('transform','translate('+geometry.w*timeline.value/timeline.max+' 0)');
@@ -178,6 +179,7 @@
     if(focused)el('coins').querySelector('[data-sym="'+focused+'"]')?.focus({preventScroll:true});
   }
   function select(s){
+    stopPicking();
     if(versus.value===s)versus.value=current;
     current=s;
     for(const option of versus.options)option.disabled=option.value===s;
@@ -207,13 +209,49 @@
     el('volume').textContent=volumes.format(a.reduce((v,r)=>v+r[4],0));
     plot.setAttribute('aria-label',versus.value?el('legend').innerText:s+' / USD · Kraken · '+pct(change));
   }
+  const averages=[...el('overlays').querySelectorAll('button')];
+  for(const button of averages)button.onclick=()=>{
+    button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')!=='true');
+    draw();
+  };
+  function drawAverages(parts){
+    const {groups,y}=geometry;
+    geometry.curves=[];
+    for(const button of averages){
+      const period=Number(button.dataset.ma);
+      const active=button.getAttribute('aria-pressed')==='true';
+      button.disabled=groups.length<period;
+      button.querySelector('span').textContent='';
+      if(button.disabled||!active)continue;
+      const points=[],values=[];
+      let sum=0;
+      for(const [i,bar] of groups.entries()){
+        sum+=bar[4];
+        if(i>=period)sum-=groups[i-period][4];
+        if(i<period-1)continue;
+        values[i]=sum/period;
+        points.push(bar[0].toFixed(2)+','+y(values[i]).toFixed(2));
+      }
+      geometry.curves.push({button,values});
+      parts.push('<polyline class="average ma'+period+'" points="'+points.join(' ')+'" fill="none"/>');
+    }
+  }
+  function updateAverages(index){
+    if(!geometry?.curves)return;
+    const at=index??Math.floor(+timeline.value/geometry.count)-1;
+    for(const {button,values} of geometry.curves){
+      button.querySelector('span').textContent=at in values?usd(values[at]):'—';
+    }
+  }
   function draw(){
     const a=series(current), n=a.length, width=plot.clientWidth, height=plot.clientHeight;
     if(width<120)return;
     const w=width-(width<500?68:88), h=height-30, top=15, bottom=h-58;
     const compare=versus.value;
     el('legend').hidden=!compare;
-    if(compare){drawComparison(a,series(compare),width,height,w,h);return;}
+    el('pick').disabled=!!compare;
+    el('overlays').hidden=!!compare;
+    if(compare){el('markers').hidden=true;drawComparison(a,series(compare),width,height,w,h);return;}
     const hi=extent(a,1,Math.max),lo=extent(a,2,Math.min),maxVolume=extent(a,4,Math.max)||1;
     const x=i=>(i+.5)*w/n, y=v=>top+(hi-v)/(hi-lo||1)*(bottom-top);
     const stroke=move(a)<0?'var(--loss)':'var(--gain)';
@@ -234,14 +272,16 @@
     }
     const dx=w/n;
     // Use full intervals so the crosshair and the volume bars match the candles.
-    const count=view==='bars'?(days===1?3:days/7*2)*(width<500?2:1):1;
+    const bin=days===1?(width<500?4:3):days/7*(width<500?3:2);
+    const count=view==='bars'?bin:1;
     const groups=[];
     for(let i=0;i<n;i+=count){
       const batch=a.slice(i,i+count);
       groups.push([x(i+(batch.length-1)/2),batch[0][0],extent(batch,1,Math.max),extent(batch,2,Math.min),batch.at(-1)[3],batch.reduce((sum,r)=>sum+r[4],0)]);
     }
-    geometry={w,groups,y,count};
+    geometry={w,groups,y,count,hi,lo,top,bottom};
     const size=count*minutes();
+    el('bar-size').textContent=(size>=60?size/60+' ч':size+' мин');
     el('interval').textContent='Kraken · '+(view==='bars'?'свечи ':'шаг ')+(size>=60?size/60+' ч':size+' мин')+' · объём в '+current;
     range.max=groups.length-1;
     range.value=range.max;
@@ -257,9 +297,11 @@
       const path='M'+a.map((r,i)=>x(i).toFixed(2)+' '+y(r[3]).toFixed(2)).join(' L');
       parts.push('<path fill="url(#wash)" d="'+path+' L'+w+' '+h+'H0Z"/><path d="'+path+'" fill="none" stroke="'+stroke+'" stroke-width="2" stroke-linejoin="round"/><circle cx="'+x(n-1)+'" cy="'+lastY+'" r="4" fill="'+stroke+'"/>');
     }
+    drawAverages(parts);
     parts.push('<path stroke="'+stroke+'" opacity=".6" stroke-dasharray="3 5" d="M0 '+lastY+'H'+w+'"/><rect x="'+w+'" y="'+(lastY-11)+'" width="'+(width-w)+'" height="22" fill="'+stroke+'" rx="3"/><text class="tag" x="'+((width+w)/2)+'" y="'+(lastY+4)+'" text-anchor="middle">'+usd(a.at(-1)[3])+'</text><g id="mark" visibility="hidden"><path stroke="#aaa" stroke-dasharray="3 3" d="M0 0V'+h+'"/><circle r="4" fill="white"/></g>');
     plot.innerHTML=parts.join('')+'<rect id="shade" width="100%" height="'+h+'" fill="#0b0c0d" opacity=".72"/><path id="slice-line" d="M0 0V'+h+'" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/>';
     setTime();
+    drawLevels();
   }
   function drawComparison(a,b,width,height,w,h){
     const n=a.length;
@@ -267,6 +309,7 @@
     const primary=returns(a), secondary=returns(b);
     const top=Math.max(...primary,...secondary), bottom=Math.min(...primary,...secondary);
     const x=i=>w*i/n, y=v=>12+(h-28)*(top-v)/(top-bottom||1);
+    geometry={primary,secondary,x,y,w,n};
     const axis=width<500?3:6, parts=[];
     for(let i=0;i<=axis;i++){
       const left=w*i/axis, at=closingTime()-(1-i/axis)*n*step();
@@ -288,7 +331,6 @@
 
     el('interval').textContent='Kraken · изменение от открытия, %';
     plot.setAttribute('aria-label',el('legend').innerText);
-    geometry={primary,secondary,x,y,w,n};
     tip.hidden=true;
     range.style.width=w+'px';
     range.max=n; range.value=n;
@@ -314,6 +356,7 @@
     }
     const {groups,y,w,count}=geometry;
     i=Math.max(0,Math.min(i,groups.length-1));
+    updateAverages(i);
     const [cx,o,hi,lo,close]=groups[i];
     const at=closingTime()-(groups.length-1-i)*count*step();
     const mark=el('mark');
@@ -326,12 +369,14 @@
     tip.textContent=label;tip.hidden=false;
     tip.style.left=Math.max(0,Math.min(cx-tip.offsetWidth/2,w-tip.offsetWidth))+'px';
   }
-  function clear(){ el('mark')?.setAttribute('visibility','hidden');tip.hidden=true; }
+  function clear(){ updateAverages(); el('mark')?.setAttribute('visibility','hidden');tip.hidden=true; }
   range.oninput=()=>inspect(+range.value);
   range.onpointermove=e=>{
+    if(picking){ previewLevel(e); return; }
     if(e.pointerType==='mouse' && geometry)inspect(Math.round(e.offsetX/geometry.w*Number(range.max)));
   };
-  range.onpointerleave=clear;range.onblur=clear;
+  range.onpointerleave=()=>{el('target-line')?.remove();clear();};
+  range.onblur=clear;
   el('coins').onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;
@@ -350,12 +395,99 @@
     select(current);
   };
   el('sort-archive').onclick=()=>{pause();order=order===1?-1:order===-1?0:1;setTime();list(false);};
-  el('pair-portfolio').onclick=()=>{
-    if (!el('local-quantity').value && !el('local-cost').value) el('local-asset').value=coins[current][1];
+  let picking=false, levels={holdings:new Map(),alerts:[]};
+  const plotBox=plot.parentElement;
+  function drawLevels(){
+    if(!geometry || geometry.primary)return;
+    const {lo,hi,y,w}=geometry;
+    const asset=coins[current][1];
+    const levelsBox=el('markers');
+    levelsBox.replaceChildren();
+    plot.querySelectorAll('.saved-price').forEach(node=>node.remove());
+    const rows=levels.alerts.filter(a=>a.asset===asset).map(a=>({
+      price:Number(a.threshold),title:a.direction==='above'?'Алерт ↑':'Алерт ↓',href:'#local-alerts'
+    }));
+    const position=levels.holdings.get(asset);
+    if(position)rows.unshift({price:Number(position.cost),title:'Вход',href:'#local-portfolio'});
+    levelsBox.hidden=!rows.length;
+    for(const row of rows){
+      const chip=document.createElement('a');
+      chip.href=row.href;
+      chip.textContent=row.title+' $'+usd(row.price);
+      chip.className=row.href==='#local-alerts'?'alarm':'entry';
+      levelsBox.append(chip);
+      if(row.price<lo||row.price>hi)continue;
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('class','saved-price '+chip.className);
+      path.setAttribute('d','M0 '+y(row.price)+'H'+w);
+      plot.append(path);
+    }
+  }
+  document.addEventListener('b2w:levels',e=>{levels=e.detail;drawLevels();});
+  function stopPicking(){
+    picking=false;
+    el('pick').setAttribute('aria-pressed','false');
+    el('pick-hint').hidden=true;
+    plotBox.classList.remove('picking');
+    el('target-line')?.remove();
+    clear();
+  }
+  function priceAt(e){
+    const {top,bottom,lo,hi}=geometry;
+    const fraction=(e.clientY-plot.getBoundingClientRect().top-top)/(bottom-top);
+    const precision=hi<1?7:hi<10?5:2;
+    return Number((hi-(hi-lo)*Math.min(1,Math.max(0,fraction))).toFixed(precision));
+  }
+  function previewLevel(e){
+    if(geometry.primary)return;
+    const price=priceAt(e);
+    const line=el('target-line')||document.createElement('div');
+    line.id='target-line';
+    line.textContent='$'+usd(price);
+    line.style.top=geometry.y(price)+'px';
+    plotBox.append(line);
+  }
+  function quick(type,level){
+    pause();stopPicking();
+    const price=series(current)[+timeline.value-1][3];
+    document.dispatchEvent(new CustomEvent('b2w:quick',{detail:{
+      type,id:coins[current][1],symbol:current,price,level,
+      position:levels.holdings.get(coins[current][1]),date:el('end-time').textContent.replace('↦ ','')
+    }}));
+  }
+  el('pair-portfolio').onclick=e=>{e.preventDefault();quick('portfolio');};
+  el('pair-alert').onclick=e=>{e.preventDefault();quick('alert');};
+  el('pick-stop').onclick=stopPicking;
+  el('pick').onclick=()=>{
+    if(picking){stopPicking();return;}
+    pause();clear();
+    picking=true;
+    el('pick').setAttribute('aria-pressed','true');
+    el('pick-hint').hidden=false;
+    plotBox.classList.add('picking');
+    range.focus({preventScroll:true});
   };
-  el('pair-alert').onclick=()=>{
-    if (!el('local-alert-threshold').value) el('local-alert-asset').value=coins[current][1];
-  };
+  range.addEventListener('click',e=>{
+    if(picking&&!geometry.primary)quick('alert',priceAt(e));
+  });
+  range.addEventListener('contextmenu',e=>{
+    if(geometry.primary)return;
+    e.preventDefault();quick('alert',priceAt(e));
+  });
+  range.addEventListener('keydown',e=>{
+    if(picking&&e.key==='Enter'){
+      e.preventDefault();quick('alert',geometry.groups[+range.value][4]);
+    }
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')stopPicking();});
+  document.addEventListener('b2w:search',e=>{
+    if(!symbols.includes(e.detail))return;
+    pause();select(e.detail);
+    el('overview').scrollIntoView();
+  });
+  document.addEventListener('b2w:assets',e=>{
+    e.detail.push(...symbols.map(s=>({symbol:s,name:coins[s][0],icon:icon(s),price:usd(series(s)[+timeline.value-1][3])})));
+  });
   for(const group of ['ranges','modes'])el(group).onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;

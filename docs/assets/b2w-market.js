@@ -235,6 +235,8 @@
     $('allocation-note').textContent=!positions.size?'Добавь позиции и обнови котировки.':ready?'Доли по текущей стоимости, не по себестоимости.':'Структура скрыта: нужны свежие цены всех позиций.';
     if(!ready)return;
     allocation.sort((a,b)=>b.value-a.value);
+    const arcs=[];
+    let start=0;
     for(const item of allocation){
       const share=item.value/total*100,index=assets.findIndex(a=>a[0]===item.id);
       const segment=node('span','','allocation-segment');
@@ -243,7 +245,12 @@
       swatch.dataset.asset=String(index);swatch.setAttribute('aria-hidden','true');
       const name=node('strong',item.symbol),value=node('span',money.format(item.value)),ratio=node('span',new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(share)+'%','allocation-ratio');
       li.append(swatch,name,value,ratio);legend.append(li);
+      const end=start+share;
+      arcs.push('var(--coin-'+index+') '+start+'% '+end+'%');
+      start=end;
     }
+    $('ring').style.background='conic-gradient('+arcs.join(',')+')';
+    $('ring-count').textContent=String(allocation.length);
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey)||'[]');
@@ -377,6 +384,10 @@
     convert();
     renderPortfolio();
     renderAlerts();
+    document.dispatchEvent(new CustomEvent('b2w:levels',{detail:{
+      holdings:new Map(positions),
+      alerts:localAlerts.filter(a=>!a.hit).map(({asset,threshold,direction})=>({asset,threshold,direction}))
+    }}));
   }
   function convert() {
     const q=quotes.get($('convert-asset').value),raw=$('convert-amount').value;
@@ -563,13 +574,21 @@
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('convert-asset').append(option);}
   for(const [id,symbol] of assets){const option=node('option',symbol);option.value=id;$('local-asset').append(option);}
   for(const id of ['local-asset','local-quantity','local-cost','local-save','local-clear'])$(id).disabled=false;
+  async function submitEdit(form,save){
+    const button=form.querySelector('button[type=submit]');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      if(await save())form.dispatchEvent(new Event('b2w:saved'));
+    }finally{button.disabled=false;}
+  }
   $('local-portfolio-form').addEventListener('submit',event=>{
     event.preventDefault();
     const id=$('local-asset').value,quantity=$('local-quantity').value.trim().replace(',','.'),cost=$('local-cost').value.trim().replace(',','.');
     if(!assets.some(a=>a[0]===id)||!validAmount(quantity)||!validAmount(cost,true)){
       $('local-portfolio-status').textContent='Проверь количество и цену: до 1 млрд, не более 8 знаков после точки.';return;
     }
-    void savePositions(()=>positions.set(id,{quantity,cost}));
+    void submitEdit(event.currentTarget,()=>savePositions(()=>positions.set(id,{quantity,cost})));
   });
   $('local-clear').addEventListener('click',()=>{
     if(!positions.size||!window.confirm('Удалить все локальные позиции B2W?'))return;
@@ -589,7 +608,7 @@
     if(localAlerts.length>=20){$('local-alert-status').textContent='Достигнут лимит 20 правил.';return;}
     let id;do{id=Date.now()+'-'+Math.floor(Math.random()*1e9);}while(localAlerts.some(a=>a.id===id));
     const a={id,asset,direction,threshold,hit:null,baseline:null};
-    a.baseline=baselineFor(a);void saveAlerts(()=>localAlerts.push(a),'Правило создано.');
+    a.baseline=baselineFor(a);void submitEdit(event.currentTarget,()=>saveAlerts(()=>localAlerts.push(a),'Правило создано.'));
   });
   $('market-refresh').disabled=false;$('market-refresh').addEventListener('click',refresh);
   function autoTick(){

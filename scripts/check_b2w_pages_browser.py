@@ -144,8 +144,13 @@ def check(browser, url, width):
     expect(page.locator('[data-sym="SOL"]')).to_have_attribute("aria-pressed", "true")
     page.locator("#pair-alert").click()
     expect(page.locator("#local-alert-asset")).to_have_value("solana")
+    expect(page.locator("#quick")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#quick")).to_be_hidden()
     page.locator('[data-sym="BTC"]').click()
     page.locator("#pair-alert").click()
+    expect(page.locator("#local-alert-asset")).to_have_value("bitcoin")
+    page.locator("#quick [data-dismiss]").click()
     page.get_by_role("button", name="Линия", exact=True).click()
     page.locator('[data-days="1"]').click()
     expect(archive).to_have_attribute("max", "287")
@@ -715,6 +720,61 @@ def check_workspace_conflicts(browser, url):
     print("Workspace: clock rollback, cross-tab conflict, corrupt snapshot recovery", flush=True)
 
 
+def check_chart_actions(browser, url, width):
+    context = browser.new_context(viewport={"width": width, "height": 820})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    expect(page.locator("#plot .ma20")).to_have_count(1)
+    expected = page.evaluate("""() => {
+        const prices = window.b2wSnapshot.day.BTC.slice(-20).map(row=>row[3]);
+        return prices.reduce((sum, close)=>sum+close, 0)/20;
+    }""")
+    displayed = page.locator('[data-ma="20"] span').inner_text()
+    assert abs(float("".join(displayed.split()).replace(",", ".")) - expected) < 0.006
+    page.locator('[data-ma="50"]').click()
+    expect(page.locator("#plot .ma50")).to_have_count(1)
+    page.locator('[data-view="bars"]').click()
+    expect(page.locator("#plot .ma50")).to_have_count(1)
+    page.locator('[data-view="line"]').click()
+    page.keyboard.press("/")
+    page.locator("#lookup").fill("ethereum")
+    page.keyboard.press("Enter")
+    expect(page.locator("#pair")).to_have_text("Ethereum")
+    page.locator("#focus-view").click()
+    expect(page.locator("#coins")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("#coins")).to_be_visible()
+    page.locator("#local-alert-threshold").fill("123")
+    page.locator("#pick").click()
+    page.locator("#scrub").click(position={"x": 75, "y": 70})
+    expect(page.locator("#quick")).to_be_visible()
+    expect(page.locator("#local-alert-asset")).to_have_value("ethereum")
+    price = page.locator("#local-alert-threshold").input_value()
+    assert float(price) > 0
+    page.locator("#local-alert-add").click()
+    expect(page.locator("#quick")).to_be_hidden()
+    expect(page.locator("#local-alert-threshold")).to_have_value("123")
+    expect(page.locator("#markers .alarm")).to_have_count(1)
+    expect(page.locator("#plot .saved-price")).to_have_count(1)
+    page.locator("#pair-portfolio").click()
+    page.locator("#local-quantity").fill("0.5")
+    page.locator("#local-cost").fill(price)
+    page.locator("#local-save").click()
+    expect(page.locator("#markers .entry")).to_have_count(1)
+    expect(page.locator("#local-portfolio-rows")).to_contain_text("ETH")
+    page.reload()
+    expect(page.locator("#markers")).to_be_hidden()
+    page.locator('[data-sym="ETH"]').click()
+    expect(page.locator("#markers a")).to_have_count(2)
+    page.locator("#pair-portfolio").click()
+    expect(page.locator("#local-quantity")).to_have_value("0.5")
+    page.keyboard.press("Escape")
+    assert not errors, errors
+    context.close()
+
+
 def check_board_feed(browser, url):
     """A partial refresh must not leak one instrument into a different time window."""
     context = browser.new_context()
@@ -790,6 +850,8 @@ def main():
                     )
                     for width in (320, 390, 768, 1440):
                         check(browser, url, width)
+                    check_chart_actions(browser, url, 390)
+                    check_chart_actions(browser, url, 1440)
                     check_board_feed(browser, url)
                     check_workspace_conflicts(browser, url)
                     no_js = browser.new_context(java_script_enabled=False)

@@ -250,14 +250,14 @@ body { background:var(--paper); }
 .allocation-legend li>span:nth-child(3) { overflow-wrap:anywhere; }
 .allocation-ratio { text-align:right; font-weight:700; }
 .allocation-swatch { width:12px; height:12px; border:1px solid var(--ink); background:var(--asset-color); }
-[data-asset="0"] { --asset-color:#c7fc09; }
-[data-asset="1"] { --asset-color:#545e41; }
-[data-asset="2"] { --asset-color:#ad9c63; }
-[data-asset="3"] { --asset-color:#547791; }
-[data-asset="4"] { --asset-color:#a64e3d; }
-[data-asset="5"] { --asset-color:#8a83a5; }
-[data-asset="6"] { --asset-color:#d9b871; }
-[data-asset="7"] { --asset-color:#22251c; }
+[data-asset="0"] { --asset-color:var(--coin-0); }
+[data-asset="1"] { --asset-color:var(--coin-1); }
+[data-asset="2"] { --asset-color:var(--coin-2); }
+[data-asset="3"] { --asset-color:var(--coin-3); }
+[data-asset="4"] { --asset-color:var(--coin-4); }
+[data-asset="5"] { --asset-color:var(--coin-5); }
+[data-asset="6"] { --asset-color:var(--coin-6); }
+[data-asset="7"] { --asset-color:var(--coin-7); }
 #local-portfolio-rows td:last-child { white-space:nowrap; }
 #local-portfolio-rows td:last-child button+button { margin-left:.35rem; }
 @media(max-width:720px) {
