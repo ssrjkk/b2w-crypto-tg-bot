@@ -110,6 +110,28 @@ def check(browser, url, width):
     expect(page.locator("#coins button")).to_have_count(8)
     expect(page.locator("#pair")).to_have_text("Bitcoin")
     expect(page.locator("#asof")).to_contain_text("UTC")
+    page.locator("#versus").select_option("ETH")
+    expect(page.locator("#legend")).to_contain_text("ETH")
+    page.locator("#scrub").press("Home")
+    expect(page.locator("#readout")).to_contain_text("BTC +0,00%")
+    expect(page.locator("#readout")).to_contain_text("ETH +0,00%")
+    page.locator("#versus").select_option("")
+    page.locator('[data-layout="list"]').click()
+    expect(page.locator(".instruments .columns")).to_be_visible()
+    page.locator('[data-layout="heat"]').click()
+    expect(page.locator(".instruments .columns")).to_be_hidden()
+    close = page.locator("#close").inner_text()
+    page.locator("#timeline").press("Home")
+    expect(page.locator("#timeline")).to_have_value("1")
+    expect(page.locator("#close")).not_to_have_text(close)
+    expect(page.locator("#delta")).to_contain_text("срез")
+    page.locator("#playback").click()
+    page.clock.run_for(400)
+    page.locator("#playback").click()
+    assert int(page.locator("#timeline").input_value()) > 1
+    page.locator("#end-time").click()
+    expect(page.locator("#close")).to_have_text(close)
+    expect(page.locator("#timeline")).to_have_value("288")
     page.locator('[data-sym="SOL"]').click()
     expect(page.locator("#pair")).to_have_text("Solana")
     page.locator('[data-days="7"]').click()
@@ -693,6 +715,65 @@ def check_workspace_conflicts(browser, url):
     print("Workspace: clock rollback, cross-tab conflict, corrupt snapshot recovery", flush=True)
 
 
+def check_board_feed(browser, url):
+    """A partial refresh must not leak one instrument into a different time window."""
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(url)
+    page.evaluate(
+        """() => {
+          const now = Math.max(Date.now(), b2wSnapshot.end) + 3600000;
+          Date.now = () => now;
+          const delay = window.setTimeout;
+          window.setTimeout = (fn, ms, ...args) => delay(fn, ms === 1050 ? 1 : ms, ...args);
+        }"""
+    )
+    end = page.evaluate("Math.floor(Date.now()/300000)*300")
+    calls = []
+
+    def candles(route):
+        from urllib.parse import parse_qs, urlsplit
+
+        params = parse_qs(urlsplit(route.request.url).query)
+        pair = params["pair"][0]
+        calls.append(pair)
+        key = {"XBTUSD": "XXBTZUSD", "DOGEUSD": "XDGUSD", "XRPUSD": "XXRPZUSD"}.get(pair, pair)
+        rows = [[end - i * 300, "10", "12", "9", "11", "10", "4", 5] for i in range(720, 0, -1)]
+        if pair == "XRPUSD" and len(calls) == 8:
+            rows.pop(-3)
+        rows.append([end, "12", "99", "10", "99", "12", "9", 1])
+        route.fulfill(
+            json={"error": [], "result": {key: rows, "last": end - 300}},
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+
+    context.route("https://api.kraken.com/0/public/OHLC?*", candles)
+    before = page.locator("#close").inner_text()
+    page.locator("#reload-board").click()
+    expect(page.locator("#feed-status")).to_contain_text("прежние данные")
+    expect(page.locator("#close")).to_have_text(before)
+    expect(page.locator("#source-kind")).to_have_text("Архив Kraken")
+    page.reload()
+    page.evaluate(
+        """end => {
+          Date.now = () => end;
+          const delay = window.setTimeout;
+          window.setTimeout = (fn, ms, ...args) => delay(fn, ms === 1050 ? 1 : ms, ...args);
+        }""",
+        end * 1000,
+    )
+    page.locator("#reload-board").click()
+    expect(page.locator("#feed-status")).to_contain_text("Обновлены")
+    assert len(calls) == 16
+    expect(page.locator("#close")).to_have_text("$11,00")
+    page.locator('[data-days="7"]').click()
+    expect(page.locator("#source-kind")).to_have_text("Архив Kraken")
+    page.locator('[data-days="1"]').click()
+    expect(page.locator("#close")).to_have_text("$11,00")
+    expect(page.locator("#market-rows tr").first).to_contain_text("Нет данных")
+    context.close()
+
+
 def main():
     with TemporaryDirectory() as public:
         shutil.copytree(ROOT / "docs", Path(public) / "b2w-crypto-tg-bot")
@@ -709,6 +790,7 @@ def main():
                     )
                     for width in (320, 390, 768, 1440):
                         check(browser, url, width)
+                    check_board_feed(browser, url)
                     check_workspace_conflicts(browser, url)
                     no_js = browser.new_context(java_script_enabled=False)
                     page = no_js.new_page()
