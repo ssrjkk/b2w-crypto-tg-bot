@@ -24,6 +24,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:image" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/og-card.png">
 
+<link rel="preload" href="assets/type/manrope-cyrillic-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/type/b2w-fonts.css">
 <link rel="stylesheet" href="assets/b2w-brand.css">
 <link rel="stylesheet" href="assets/b2w-editorial.css">
@@ -36,21 +37,25 @@
 <header class="masthead" id="top">
   <div class="frame">
     <a href="#top" aria-label="B2W Crypto, в начало"><img class="b2w-mark" src="assets/b2w-mark.webp" width="104" height="44" alt="B2W"></a>
-    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#local-alerts">Алерты</a><a href="#workspace">Данные</a><a href="#wallet">Кошелёк</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">@b2wshitpost ↗</a></nav>
+    <nav aria-label="Навигация"><a href="#market">Рынок</a><a href="#local-portfolio">Портфель</a><a href="#local-alerts">Алерты</a><a href="#workspace">Данные</a><a href="#wallet">Кошелёк</a><a href="#pilot">Mini App</a><a href="https://t.me/b2wshitpost">Telegram ↗</a></nav>
   </div>
 </header>
 <main class="frame" id="main" tabindex="-1">
   <section class="hero" aria-labelledby="headline">
     <div class="intro">
-      <p class="issue">B2W CRYPTO</p>
-      <h1 id="headline">Цены криптовалют, портфель и алерты</h1>
-      <p class="lead">Смотри цены BTC, ETH и ещё шести криптовалют, анализируй графики, считай прибыль и убыток по своим позициям. Настраивай ценовые алерты в браузере. Регистрация не нужна.</p><p class="hero-disclosure note">Котировки обновляются по кнопке или автоматически раз в минуту, если включить эту опцию. Алерты сайта работают в открытой вкладке; уведомления Telegram — в закрытой тестовой версии.</p>
-      <div class="actions"><a class="button primary" href="#market">Смотреть котировки <span aria-hidden="true">→</span></a><a class="text-link" href="#local-portfolio">Добавить позиции</a><a class="text-link" href="#threshold">Проверить сигнал</a><a class="text-link" href="https://t.me/b2wshitpost">Канал B2W ↗</a></div>
+      <p class="issue">B2W Crypto <span>/</span> 8 активов в USD</p>
+      <h1 id="headline">Цены <br>криптовалют, <br><span>портфель</span> и <span>алерты</span></h1>
+      <p class="lead">Следи за курсами, считай прибыль по своим позициям и задавай ценовые пороги. Регистрация не нужна.</p>
+      <div class="actions">
+        <a class="button primary" href="#market">Смотреть котировки <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" href="#local-portfolio">Добавить позиции</a>
+      </div>
+      <p class="hero-disclosure note">Алерты работают в открытой вкладке. <a href="#threshold">Проверить сигнал</a></p>
     </div>
-    <figure class="hero-art"><img src="assets/b2w-collage.svg" width="760" height="510" alt="Коллаж B2W: газетная вырезка, ретро-терминал с графиком, монета Bitcoin и кислотно-зелёный стикер"><figcaption><span>Иллюстрация, не рыночные данные</span><span>BY SSRJKK</span></figcaption></figure>
+    <figure class="hero-art"><img src="assets/orbit.svg" width="660" height="550" alt="Bitcoin на орбите" fetchpriority="high"></figure>
   </section>
   <section id="market" class="market-desk" aria-labelledby="market-heading">
-    <div class="desk-head"><div><p class="kicker">01 / Рынок</p><h2 id="market-heading">Котировки криптовалют</h2><p class="note">8 активов · USD · источник CoinGecko. Обновление вручную или по твоему разрешению раз в минуту, без ключей и аккаунта.</p></div><button id="market-refresh" class="button primary" type="button" disabled>Обновить котировки ↻</button><figure class="editorial-cutout market-cutout" data-art="market"><img src="assets/editorial/market.svg" width="640" height="260" alt="" decoding="async" loading="lazy"><figcaption>Нью-Йоркская биржа</figcaption></figure></div>
+    <div class="desk-head"><div><p class="kicker">01 / Рынок</p><h2 id="market-heading">Котировки криптовалют</h2><p class="note">Цены в USD · Данные CoinGecko</p></div><button id="market-refresh" class="button primary" type="button" disabled>Обновить котировки ↻</button><figure class="editorial-cutout market-cutout" data-art="market"><img src="assets/editorial/market.svg" width="640" height="260" alt="" decoding="async" loading="lazy"><figcaption>Нью-Йоркская биржа</figcaption></figure></div>
     <div class="market-auto"><label><input id="market-auto" type="checkbox" disabled> Автообновление раз в минуту</label><p id="market-auto-status" class="note">Выключено. Котировки запрашиваются вручную.</p></div>
     <p id="market-status" class="note" role="status">Котировки ещё не запрошены. Нажми «Обновить котировки», чтобы обратиться к внешнему источнику.</p>
     <div class="market-tools">

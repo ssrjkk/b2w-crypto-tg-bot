@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 660 550">
+<defs>
+ <radialGradient id="halo"><stop stop-color="#baff00" stop-opacity=".29"/><stop offset="1" stop-color="#9ccc00" stop-opacity="0"/></radialGradient>
+ <linearGradient id="steel" x2=".8" y2="1"><stop stop-color="#232625"/><stop offset=".12" stop-color="#edf2db"/><stop offset=".23" stop-color="#62665a"/><stop offset=".38" stop-color="#161815"/><stop offset=".52" stop-color="#c0c4b8"/><stop offset=".66" stop-color="#41443c"/><stop offset=".87" stop-color="#10140c"/><stop offset="1" stop-color="#ccd78b"/></linearGradient>
+ <linearGradient id="acid" x1=".15" y1="0" x2=".61" y2="1"><stop stop-color="#fbffcd"/><stop offset=".19" stop-color="#d4ff3f"/><stop offset=".48" stop-color="#bbef00"/><stop offset=".83" stop-color="#daff48"/><stop offset="1" stop-color="#80ae00"/></linearGradient>
+ <linearGradient id="face" x2="1" y2=".82"><stop stop-color="#070806"/><stop offset=".29" stop-color="#464944"/><stop offset=".5" stop-color="#141515"/><stop offset=".78" stop-color="#070908"/><stop offset="1" stop-color="#3c412c"/></linearGradient>
+ <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#adb89c" stroke-opacity=".17"/></pattern>
+ <pattern id="ribs" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0H6" stroke="#040502" stroke-width="3"/></pattern>
+ <path id="btc" fill-rule="evenodd" d="M-47-134h17v29h19v-29H6v30c46 2 72 16 72 51 0 20-10 33-27 40 27 6 42 22 42 50 0 44-32 61-87 64v32h-17v-31h-19v31h-17v-31h-46l6-28h15q10 0 10-11V-65q0-11-13-11h-16v-28h44zM-21-77v54c24 0 55 1 55-27 0-27-32-27-55-27zM-21 4v70c34 0 68 0 68-36 0-33-38-34-68-34z"/>
+ <g id="cross" stroke="#d5e1bd"><path d="M-7 0H7M0-7V7"/></g>
+</defs>
+<rect width="660" height="550" fill="url(#grid)"/>
+<ellipse cx="336" cy="287" rx="330" ry="266" fill="url(#halo)"/>
+<g fill="none" stroke="#afbc96" opacity=".48">
+ <circle cx="330" cy="275" r="245" stroke-dasharray="2 7"/>
+ <circle cx="330" cy="275" r="224" stroke-width=".6"/>
+ <ellipse cx="330" cy="275" rx="332" ry="100" transform="rotate(-23 330 275)"/>
+ <ellipse cx="330" cy="275" rx="322" ry="95" transform="rotate(-23 330 275)" stroke-dasharray="2 6"/>
+</g>
+<use xlink:href="#cross" x="88" y="88"/><use xlink:href="#cross" x="572" y="440"/>
+<g transform="translate(345 268) rotate(28) scale(.82 1)">
+ <path id="edge" d="M0-201h-42a201 201 0 0 0 0 402H0Z" fill="url(#steel)"/>
+ <path d="M0-201h-42a201 201 0 0 0 0 402H0Z" fill="url(#ribs)" opacity=".72"/>
+ <circle r="201" fill="url(#steel)" stroke="#e7efd2"/>
+ <circle r="194" fill="url(#face)" stroke="#060703" stroke-width="3"/>
+ <circle r="187" fill="none" stroke="url(#acid)" stroke-width="3"/>
+ <circle r="176" fill="none" stroke="url(#steel)" stroke-width="11" stroke-dasharray="2 4"/>
+ <circle r="163" fill="none" stroke="url(#steel)" stroke-width="2"/>
+ <circle r="157" fill="none" stroke="#000" stroke-width="3"/>
+ <circle r="153" fill="none" stroke="#ced4b7" stroke-opacity=".35"/>
+ <g transform="rotate(-14)">
+  <use xlink:href="#btc" x="-13" y="10" fill="#060804" stroke="#050702" stroke-width="6"/>
+  <use xlink:href="#btc" x="-9" y="6" fill="#617c03" stroke="#455600" stroke-width="7"/>
+  <use xlink:href="#btc" fill="url(#acid)" stroke="#efffb3" stroke-width="2"/>
+ </g>
+</g>
+<g transform="rotate(-23 330 275)">
+ <path d="M-2 275a332 100 0 0 0 664 0" fill="none" stroke="#c7fc09" stroke-width="1.6"/>
+ <circle cx="546" cy="351" r="7" fill="#c7fc09"/><circle cx="546" cy="351" r="13" stroke="#c7fc09" fill="none"/>
+</g>
+<g fill="#e5ebd8" font-family="monospace" font-size="13" letter-spacing="2">
+ <path d="M452 125l37-37h67M203 410l-30 30H88" stroke="#c7fc09" fill="none"/>
+ <text x="490" y="77">BTC</text><text x="88" y="463">BITCOIN</text>
+</g></svg>

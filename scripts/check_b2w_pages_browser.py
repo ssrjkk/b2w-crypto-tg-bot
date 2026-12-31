@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import base64
 import json
+import shutil
 import xml.etree.ElementTree as ET
 import os
 from datetime import UTC, datetime
@@ -75,7 +76,10 @@ def check(browser, url, width):
 
     expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
     assert page.locator(".b2w-mark").evaluate("(img) => img.complete && img.naturalWidth > 0")
-    assert page.evaluate("document.fonts.ready.then(()=>document.fonts.check('650 30px Literata'))")
+    assert headline.evaluate("el => getComputedStyle(el).fontFamily.startsWith('Manrope')")
+    assert page.evaluate(
+        "document.fonts.load('800 30px Manrope', 'Цены BTC').then(faces => faces.length === 2)"
+    )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if target := os.getenv("B2W_TEST_SCREENSHOTS"):
         Path(target).mkdir(parents=True, exist_ok=True)
@@ -678,7 +682,7 @@ def check_workspace_conflicts(browser, url):
 
 def main():
     with TemporaryDirectory() as public:
-        (Path(public) / "b2w-crypto-tg-bot").symlink_to(ROOT / "docs", target_is_directory=True)
+        shutil.copytree(ROOT / "docs", Path(public) / "b2w-crypto-tg-bot")
         handler = partial(QuietHandler, directory=public)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             thread = Thread(target=server.serve_forever, daemon=True)

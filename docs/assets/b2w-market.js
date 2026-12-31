@@ -348,7 +348,7 @@
     if(!list.length){const tr=document.createElement('tr'),td=node('td','Ничего не найдено.');td.colSpan=5;tr.append(td);rows.append(tr);}
     for(const [id,symbol,name] of list) {
       const q=quotes.get(id),tr=document.createElement('tr');
-      const label=document.createElement('th');label.scope='row';
+      const label=document.createElement('th');label.scope='row';label.dataset.ticker=symbol;
       const chartLink=node('button',symbol,'market-asset-link');chartLink.type='button';
       chartLink.setAttribute('aria-label','Открыть график '+symbol);
       chartLink.addEventListener('click',()=>{
