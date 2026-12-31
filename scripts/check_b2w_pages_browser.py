@@ -64,10 +64,10 @@ def check(browser, url, width):
     response = page.goto(url)
     assert response.status == 200
     headline = page.get_by_role("heading", level=1)
-    expect(headline).to_have_text("Цены криптовалют, портфель и алерты")
-    expect(page.locator(".hero .lead")).to_contain_text("Регистрация не нужна")
-    expect(page.locator(".hero-disclosure")).to_contain_text("открытой вкладке")
-    expect(page.get_by_role("link", name="Смотреть котировки")).to_have_attribute("href", "#market")
+    expect(headline).to_have_text("Обзор рынка")
+    expect(page.locator("#local-portfolio .lead")).to_contain_text("Регистрация не нужна")
+    expect(page.locator(".alert-guide")).to_contain_text("открытой вкладке")
+    expect(page.get_by_role("link", name="К свежим котировкам")).to_have_attribute("href", "#market")
     expect(page.get_by_role("link", name="Добавить позиции")).to_have_attribute(
         "href", "#local-portfolio"
     )
@@ -76,9 +76,9 @@ def check(browser, url, width):
 
     expect(page.get_by_role("img", name="B2W", exact=True)).to_be_visible()
     assert page.locator(".b2w-mark").evaluate("(img) => img.complete && img.naturalWidth > 0")
-    assert headline.evaluate("el => getComputedStyle(el).fontFamily.startsWith('Manrope')")
+    assert headline.evaluate("el => getComputedStyle(el).fontFamily.startsWith('Geologica')")
     assert page.evaluate(
-        "document.fonts.load('800 30px Manrope', 'Цены BTC').then(faces => faces.length === 2)"
+        "document.fonts.load('800 30px Geologica', 'Цены BTC').then(faces => faces.length === 2)"
     )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if target := os.getenv("B2W_TEST_SCREENSHOTS"):
@@ -107,17 +107,30 @@ def check(browser, url, width):
     page.get_by_role("radio", name="55 / 45").check()
     expect(page.locator("#mix-result")).to_have_text("BTC 55% · ETH 45%")
     assert not requested_external, requested_external
-    expect(page.locator(".hero-art img")).to_be_visible()
-    assert page.locator(".hero-art img").evaluate("(img) => img.complete && img.naturalWidth > 0")
+    expect(page.locator("#coins button")).to_have_count(8)
+    expect(page.locator("#pair")).to_have_text("Bitcoin")
+    expect(page.locator("#asof")).to_contain_text("UTC")
+    page.locator('[data-sym="SOL"]').click()
+    expect(page.locator("#pair")).to_have_text("Solana")
+    page.locator('[data-days="7"]').click()
+    page.get_by_role("button", name="Свечи", exact=True).click()
+    archive = page.locator("#scrub")
+    archive.focus()
+    archive.press("Home")
+    expect(page.locator("#readout")).to_contain_text("Закр.")
+    page.locator("#sort-archive").click()
+    expect(page.locator('[data-sym="SOL"]')).to_have_attribute("aria-pressed", "true")
+    page.locator("#pair-alert").click()
+    expect(page.locator("#local-alert-asset")).to_have_value("solana")
+    page.locator('[data-sym="BTC"]').click()
+    page.locator("#pair-alert").click()
+    page.get_by_role("button", name="Линия", exact=True).click()
+    page.locator('[data-days="1"]').click()
+    expect(archive).to_have_attribute("max", "287")
+    assert not requested_external, requested_external
+    page.locator("#gallery summary").click()
     assert page.locator(".editorial-cutout").count() == 6
-    for section, art in [
-        ("#market .desk-head", "market"),
-        (".history-desk", "history"),
-        ("#local-portfolio .allocation-panel", "portfolio"),
-        ("#local-alerts .alert-guide", "alerts"),
-        ("#workspace .workspace-panel", "workspace"),
-        ("#wallet .wallet-panel", "wallet"),
-    ]:
+    for art in ("market", "history", "portfolio", "alerts", "workspace", "wallet"):
         asset = ROOT / "docs" / "assets" / "editorial" / f"{art}.svg"
         svg = ET.fromstring(asset.read_text(encoding="utf-8"))
         photo = svg.find(".//{http://www.w3.org/2000/svg}image")
@@ -127,7 +140,7 @@ def check(browser, url, width):
         raw = base64.b64decode(encoded, validate=True)
         assert raw.startswith(b"\xff\xd8") and raw.endswith(b"\xff\xd9")
         assert 1000 <= len(raw) <= 150_000
-        graphic = page.locator(f'{section} [data-art="{art}"] img')
+        graphic = page.locator(f'#gallery [data-art="{art}"] img')
         expect(graphic).to_be_visible()
         graphic.scroll_into_view_if_needed()
         expect(graphic).to_have_js_property("complete", True)
@@ -700,7 +713,7 @@ def main():
                     no_js = browser.new_context(java_script_enabled=False)
                     page = no_js.new_page()
                     page.goto(url)
-                    expect(page.get_by_role("heading", level=1)).to_have_text("Цены криптовалют, портфель и алерты")
+                    expect(page.get_by_role("heading", level=1)).to_have_text("Обзор рынка")
                     expect(page.locator("#threshold")).to_be_disabled()
                     expect(
                         page.get_by_text("Без JavaScript показан исходный пример.")
