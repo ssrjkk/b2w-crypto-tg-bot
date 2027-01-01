@@ -809,6 +809,55 @@ def check_chart_actions(browser, url, width):
     context.close()
 
 
+def check_stream(browser, url):
+    context = browser.new_context(viewport={"width": 390, "height": 840})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""
+        window.WebSocket=class {
+          constructor(){window.socket=this;setTimeout(()=>this.onopen(),0);}
+          close(){this.closed=true;}
+          send(raw){
+            const {params}=JSON.parse(raw);
+            if(params.channel!=='ohlc')return;
+            window.emitPrice=(close,volume)=>this.onmessage({data:JSON.stringify({
+              channel:'ohlc',type:'update',data:params.symbol.map(symbol=>({
+                interval:5,interval_begin:new Date(Math.floor(Date.now()/300000)*300000).toISOString(),
+                symbol,open:100,high:120,low:80,close,volume
+              }))
+            })});
+            window.emitPrice(105,10);
+          }
+        };
+    """)
+    page.route("https://api.kraken.com/**", lambda route: route.abort())
+    page.goto(url)
+    page.evaluate("""() => {
+        window.readCandles=async()=>new Map(Array.from({length:288},(_,i)=>[
+          (Math.floor(Date.now()/300000)-i)*300000,[100,110,90,100,2]
+        ]));
+    }""")
+    page.locator("#stream").click()
+    expect(page.locator("#source-kind")).to_contain_text("LIVE", timeout=12000)
+    expect(page.locator("#close")).to_have_text("$105,00")
+    page.evaluate("window.emitPrice(108,11)")
+    expect(page.locator("#close")).to_have_text("$108,00")
+    page.locator("#timeline").press("Home")
+    page.evaluate("window.emitPrice(109,12)")
+    expect(page.locator("#source-kind")).to_have_text("Просмотр")
+    expect(page.locator("#close")).to_have_text("$100,00")
+    page.locator("#timeline").press("End")
+    expect(page.locator("#close")).to_have_text("$109,00")
+    page.evaluate("window.dispatchEvent(new Event('offline'))")
+    expect(page.locator("#source-kind")).to_have_text("Нет сети")
+    assert page.evaluate("socket.closed")
+    page.locator("#stream").click()
+    expect(page.locator("#source-kind")).to_have_text("Снимок Kraken")
+    assert not errors, errors
+    context.close()
+
+
 def check_order_book(browser, url):
     context = browser.new_context(viewport={"width": 390, "height": 820})
     page = context.new_page()
@@ -931,6 +980,7 @@ def main():
                         check(browser, url, width)
                     check_chart_actions(browser, url, 390)
                     check_chart_actions(browser, url, 1440)
+                    check_stream(browser, url)
                     check_order_book(browser, url)
                     check_board_feed(browser, url)
                     check_workspace_conflicts(browser, url)

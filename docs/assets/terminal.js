@@ -38,6 +38,7 @@
   const updates = new Map();
   const minutes = () => days===1 ? 5 : 60;
   const closingTime = () => updates.get(minutes())?.end ?? snapshot.end;
+  const observed=at=>Math.min(at,updates.get(minutes())?.seen??Infinity);
   function series(s) {
     const bars = updates.get(minutes())?.result ?? (days===1 ? snapshot.day : snapshot.series);
     return days===1 ? bars[s] : bars[s].slice(-24*days);
@@ -49,10 +50,12 @@
   const symbols=Object.keys(coins);
   for (const s of symbols) versus.add(new Option(s,s));
   function setStamp(){
-    const end=closingTime();
+    const seriesData=updates.get(minutes());
+    const end=seriesData?.seen??closingTime();
     el('asof').textContent=stamp.format(end)+' · '+clock.format(end)+' UTC';
     el('asof').dateTime=new Date(end).toISOString();
-    el('source-kind').textContent=updates.has(minutes())?'Kraken · закрытие':'Архив Kraken';
+    el('source-kind').textContent=seriesData?.seen?'Снимок Kraken':seriesData?'Kraken · закрытие':'Архив Kraken';
+    if(live)streamStatus();
   }
   let retryAt=0;
   reload.disabled=false;
@@ -63,6 +66,7 @@
     }
     const interval=minutes();
     reload.disabled=true;
+    stream.disabled=true;
     const label=reload.querySelector('span');
     status.textContent='';
     try {
@@ -77,6 +81,7 @@
       retryAt=performance.now()+30000;
       label.textContent='Обновить';
       reload.disabled=false;
+      stream.disabled=false;
     }
   };
   document.querySelector('.terminal').hidden=false;
@@ -103,13 +108,14 @@
     play.setAttribute('aria-label',play.title);
   }
   function setTime(){
-    const at=closingTime()-(+timeline.max-Number(timeline.value))*step();
+    const at=observed(closingTime()-(+timeline.max-Number(timeline.value))*step());
     const when=date.format(at)+' '+clock.format(at);
     const active=timeline.value!==timeline.max;
     endTime.textContent=(active?'↦ ':'')+when;
     endTime.disabled=!active;
     timeline.setAttribute('aria-valuetext',when+' UTC');
     el('sort-archive').textContent=active?'Срез ↕':(days===1?'24 ч':days+' д')+[' ↕',' ↓',' ↑'][order===0?0:order===1?1:2];
+    if(live)streamStatus();
     el('timeline').style.setProperty('--elapsed',100*timeline.value/timeline.max+'%');
     const line=el('slice-line');
     const elapsed=timeline.value/timeline.max;
@@ -160,6 +166,7 @@
     if(reset)rewind();
     const cut=s=>series(s).slice(0,+timeline.value);
     const focused=el('coins').contains(document.activeElement)?document.activeElement.dataset.sym:null;
+    const stable=el('coins').matches(':hover')||focused;
     if(reset)setStamp();
     const keys=[...symbols];
     const changes=keys.map(s=>move(cut(s)));
@@ -171,9 +178,10 @@
     const bound=Math.max(.1,...symbols.map(s=>Math.abs(move(series(s)))));
     if(order)keys.sort((a,b)=>order*(move(cut(b))-move(cut(a))));
 
-    el('coins').replaceChildren(...keys.map(s=>{
+    if(stable&&order)keys.splice(0,keys.length,...Array.from(el('coins').children,b=>b.dataset.sym));
+    const buttons=keys.map((s,i)=>{
       const a=cut(s), change=move(a);
-      const b=document.createElement('button');
+      const b=el('coins').children[i]??document.createElement('button');
       b.type='button'; b.dataset.sym=s;
       b.className=change<0?'down':'up';
       const strength=Math.abs(change)/bound;
@@ -184,12 +192,14 @@
       b.innerHTML='<span class="identity">'+icon(s)+'<span>'+s+'<small>'+coins[s][0]+'</small></span></span>'+
         spark(a)+'<span>'+usd(a.at(-1)[3])+'</span><span class="pct">'+pct(change)+'</span>';
       return b;
-    }));
+    });
+    if(!el('coins').childElementCount)el('coins').append(...buttons);
     if(focused)el('coins').querySelector('[data-sym="'+focused+'"]')?.focus({preventScroll:true});
   }
   function select(s){
     stopPicking();
     if(versus.value===s)versus.value=current;
+    if(s!==current)strip.hidden=true;
     current=s;
     window.b2wBook.select(s);
     for(const option of versus.options)option.disabled=option.value===s;
@@ -209,7 +219,8 @@
       const peer=series(versus.value).slice(0,+timeline.value);
       el('legend').innerHTML='<span>'+s+' '+pct(change)+'</span><span>'+versus.value+' '+pct(move(peer))+'</span>';
     }
-    el('close').textContent='$'+usd(a.at(-1)[3]);
+    const priceText='$'+usd(a.at(-1)[3]);
+    if(el('close').textContent!==priceText)el('close').textContent=priceText;
     el('delta').className=change<0?'down':'up';
     el('delta').textContent=pct(change)+' · '+(partial?'срез':days===1?'24 ч':days+' д');
     el('open').textContent=usd(a[0][0]);
@@ -251,7 +262,7 @@
   }
   function updateAverages(index){
     if(!geometry?.curves)return;
-    const at=index??Math.floor(+timeline.value/geometry.count)-1;
+    const at=index??(timeline.value===timeline.max?geometry.groups.length:Math.floor((+timeline.value+geometry.offset)/geometry.count))-1;
     for(const {button,values} of geometry.curves){
       button.querySelector('span').textContent=at in values?usd(values[at]):'—';
     }
@@ -265,6 +276,7 @@
   function setIntervalOptions(count){
     const options=view==='line'?[1]:days===1?[1,3,6,12]:[1,2,4,8,12,24].filter(n=>24*days/n<=336);
     const label=n=>n*minutes()<60?n*minutes()+' мин':n*minutes()/60+' ч';
+    if(barSize.matches(':focus')&&barSize.value===String(count)&&barSize.disabled===(view==='line'))return;
     barSize.replaceChildren(...options.map(n=>new Option(label(n),n)));
     barSize.value=String(count);
     barSize.disabled=view==='line';
@@ -288,12 +300,12 @@
     const stroke=move(a)<0?'var(--loss)':'var(--gain)';
 
     range.style.width=w+'px'; tip.hidden=true;
-    range.setAttribute('aria-valuetext',usd(a.at(-1)[3])+' USD · '+clock.format(closingTime())+' UTC');
+    range.setAttribute('aria-valuetext',usd(a.at(-1)[3])+' USD · '+clock.format(observed(closingTime()))+' UTC');
     const parts=['<defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="'+stroke+'" stop-opacity=".22"/><stop offset="1" stop-color="'+stroke+'" stop-opacity="0"/></linearGradient></defs>'];
     const ticks=width<500?3:6;
     for(let i=0;i<=ticks;i++){
       const left=w*i/ticks, at=closingTime()-(1-i/ticks)*n*step();
-      parts.push('<path class="grid" d="M'+left+' 0V'+h+'"/><text x="'+left+'" y="'+(height-7)+'" text-anchor="'+(i===0?'start':i===ticks?'end':'middle')+'">'+(days===1?clock:date).format(at)+'</text>');
+      parts.push('<path class="grid" d="M'+left+' 0V'+h+'"/><text x="'+left+'" y="'+(height-7)+'" text-anchor="'+(i===0?'start':i===ticks?'end':'middle')+'">'+(days===1?clock:date).format(observed(at))+'</text>');
     }
     const lastY=y(a.at(-1)[3]);
     // Round the scale to legible price intervals and keep the last-price badge clear.
@@ -312,11 +324,13 @@
     const bin=buckets.get(days)??(days===1?3:days/7*2);
     const count=view==='bars'?bin:1;
     const groups=[];
-    for(let i=0;i<n;i+=count){
-      const batch=a.slice(i,i+count);
+    const offset=updates.get(minutes())?.seen?(closingTime()/step()-n)%count:0;
+    for(let start=-offset;start<n;start+=count){
+      const i=Math.max(start,0);
+      const batch=a.slice(i,start+count);
       groups.push([x(i+(batch.length-1)/2),batch[0][0],extent(batch,1,Math.max),extent(batch,2,Math.min),batch.at(-1)[3],batch.reduce((sum,r)=>sum+r[4],0)]);
     }
-    geometry={w,groups,y,count,hi,lo,top,bottom};
+    geometry={w,groups,y,count,hi,lo,top,bottom,offset};
     setIntervalOptions(count);
     range.max=groups.length-1;
     range.value=range.max;
@@ -359,7 +373,7 @@
     for(let i=0;i<=axis;i++){
       const left=w*i/axis, at=closingTime()-(1-i/axis)*n*step();
       const anchor=i===0?'start':i===axis?'end':'middle';
-      parts.push(`<path class="grid" d="M${left} 0V${h}"/><text x="${left}" y="${height-7}" text-anchor="${anchor}">${(days===1?clock:date).format(at)}</text>`);
+      parts.push(`<path class="grid" d="M${left} 0V${h}"/><text x="${left}" y="${height-7}" text-anchor="${anchor}">${(days===1?clock:date).format(observed(at))}</text>`);
     }
     for(let i=0;i<=4;i++){
       const value=bottom+i*(top-bottom)/4;
@@ -386,7 +400,7 @@
     if(geometry.primary){
       const {primary,secondary,x,y,n,w}=geometry;
       i=Math.max(0,Math.min(n,i));
-      const at=closingTime()-(n-i)*step();
+      const at=observed(closingTime()-(n-i)*step());
       const mark=el('mark');
       mark.setAttribute('visibility','visible');
       mark.setAttribute('transform','translate('+x(i)+' 0)');
@@ -404,7 +418,7 @@
     updateAverages(i);
     const [cx,o,hi,lo,close,volume]=groups[i];
     el('mark').querySelector('.cross-price').setAttribute('d',`M${-cx} ${y(close)}h${w}`);
-    const at=closingTime()-(groups.length-1-i)*count*step();
+    const at=observed(closingTime()-Math.max(0,series(current).length+geometry.offset-(i+1)*count)*step());
     const mark=el('mark');
     mark.setAttribute('visibility','visible');
     mark.setAttribute('transform','translate('+cx+' 0)');
@@ -428,7 +442,7 @@
     if(picking){ previewLevel(e); return; }
     if(e.pointerType==='mouse' && geometry){
       const part=e.offsetX/geometry.w;
-      inspect(geometry.primary?Math.round(part*geometry.n):Math.floor(part*geometry.groups.length));
+      inspect(geometry.primary?Math.round(part*geometry.n):Math.floor((part*series(current).length+geometry.offset)/geometry.count));
     }
   };
   range.onpointerleave=()=>{el('target-line')?.remove();clear();};
@@ -507,7 +521,8 @@
       el('distance').textContent='Выбери вторую точку';
       return;
     }
-    const mins=Math.abs(finish-startIndex)*minutes()*geometry.count;
+    const barTime=i=>observed(closingTime()-Math.max(0,series(current).length+geometry.offset-(i+1)*geometry.count)*step());
+    const mins=Math.round(Math.abs(barTime(finish)-barTime(startIndex))/60000);
     const duration=[mins>=1440?Math.floor(mins/1440)+' д':'',mins%1440>=60?Math.floor(mins%1440/60)+' ч':'',mins%60||!mins?mins%60+' мин':''].filter(Boolean).join(' ');
     el('distance').textContent=pct(100*(p2/p1-1))+'   '+(p2>=p1?'+':'−')+'$'+usd(Math.abs(p2-p1))+'   ·   '+duration;
   }
@@ -583,7 +598,7 @@
   };
   range.addEventListener('click',e=>{
     if(measuring){
-      const point=Math.floor((e.clientX-range.getBoundingClientRect().left)/geometry.w*geometry.groups.length);
+      const point=Math.floor(((e.clientX-range.getBoundingClientRect().left)/geometry.w*series(current).length+geometry.offset)/geometry.count);
       placePoint(Math.min(+range.max,Math.max(0,point)));
     }
     if(picking&&!geometry.primary)quick('alert',priceAt(e));
@@ -612,13 +627,13 @@
     const b=e.target.closest('button');
     if(!b)return;
     for(const item of el(group).children)item.setAttribute('aria-pressed',item===b);
-    if(group==='ranges'){status.textContent='';days=+b.dataset.days;list();select(current);}
+    if(group==='ranges'){status.textContent='';const before=minutes();days=+b.dataset.days;list();select(current);if(live&&minutes()!==before)startFeed();}
     else {versus.value='';view=b.dataset.view;select(current);}
   };
   const gridButton=el('grid-view'), tiles=el('tiles');
   let gridOn=false, panels=[];
   function inspectTiles(index){
-    const time=closingTime()-(+timeline.max-index-1)*step();
+    const time=observed(closingTime()-(+timeline.max-index-1)*step());
     el('matrix-time').textContent=date.format(time)+' '+clock.format(time)+' UTC';
     for(const panel of panels){
       const {bars,values,button,point,amount,change}=panel;
@@ -691,6 +706,123 @@
   document.addEventListener('keydown',e=>{
     if(gridOn&&e.key==='Escape'&&!document.querySelector('dialog[open]'))setGrid(false);
   });
+  const stream=el('stream'), strip=el('tape');
+  const mobile=matchMedia('(max-width: 940px)');
+  function placeTape(){
+    if(mobile.matches)document.querySelector('.instrument').append(strip);
+    else document.querySelector('.terminal').after(strip);
+  }
+  mobile.addEventListener('change',placeTape);
+  placeTape();
+  const seconds=dates({hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  let live=false,stopFeed,latest=null,problem='',lastTape='',hoverIndex=null;
+  function streamStatus(){
+    const frozen=timeline.value!==timeline.max||timer||measuring||picking;
+    const source=el('source-kind');
+    const active=!problem&&!frozen&&latest?.streaming;
+    const remaining=el('remaining');
+    remaining.hidden=!active||view!=='bars'||!!versus.value;
+    if(!remaining.hidden){
+      const size=step()*Number(barSize.value||1);
+      const left=Math.ceil((size-Date.now()%size)/1000);
+      remaining.textContent=[...(left>=3600?[Math.floor(left/3600)]:[]),Math.floor(left/60)%60,left%60].map(n=>String(n).padStart(2,'0')).join(':');
+    }
+    source.dataset.live=String(!!active);
+    source.textContent=frozen?'Просмотр':problem||(!latest?'Подключение':active?'Kraken · LIVE':'Kraken · снимок');
+    const shown=updates.get(minutes());
+    const t=shown?.seen??closingTime();
+    el('asof').textContent=(active?'':stamp.format(t)+' · ')+seconds.format(t)+' UTC';
+    el('asof').dateTime=new Date(t).toISOString();
+  }
+  function applyLatest(){
+    if(!live||!latest||problem||timer||timeline.value!==timeline.max||measuring||picking)return;
+    const previous=updates.get(minutes());
+    if(previous===latest)return;
+    const oldPrice=series(current).at(-1)[3];
+    updates.set(minutes(),latest);
+    const price=series(current).at(-1)[3];
+    if(previous?.seen&&price!==oldPrice&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      el('close').animate([{color:price>oldPrice?'#36dba2':'#ff677f'},{color:'#f4f5f7'}],420);
+    }
+    list(false);
+    updateMetrics();
+    if(gridOn){
+      if(!tiles.matches(':hover')&&!tiles.contains(document.activeElement))drawTiles();
+      setTime();
+    }else{
+      const index=+range.value;
+      draw();
+      if(hoverIndex!==null||document.activeElement===range)inspect(index);
+    }
+    streamStatus();
+  }
+  function showTrades(trades){
+    const rows=trades.get(current);
+    strip.hidden=!rows?.length;
+    if(strip.hidden)return;
+    const key=current+rows[0].timestamp+rows[0].trade_id;
+    if(lastTape===key)return;
+    lastTape=key;
+    strip.querySelector('small').textContent=current+' · UTC';
+    strip.querySelector('div').replaceChildren(...rows.map(t=>{
+      const item=document.createElement('span');
+      item.className=t.side==='buy'?'up':'down';
+      item.innerHTML='<time>'+seconds.format(Date.parse(t.timestamp))+'</time><b>'+(t.side==='buy'?'↗ ':'↘ ')+usd(+t.price)+'</b><small>'+Number(t.qty).toLocaleString('ru-RU',{maximumSignificantDigits:5})+'</small>';
+      return item;
+    }));
+  }
+  function startFeed(){
+    stopFeed?.();
+    latest=null;problem='';strip.hidden=true;lastTape='';
+    streamStatus();
+    stopFeed=window.krakenStream.market(symbols,minutes(),packet=>{
+      problem='';latest=packet;applyLatest();streamStatus();
+    },message=>{problem=message;streamStatus();},showTrades);
+  }
+  function toggleLive(on){
+    live=on;
+    pause();stopPicking();
+    stream.setAttribute('aria-pressed',String(on));
+    stream.title=on?'Остановить поток Kraken':'Подключить поток Kraken';
+    stream.querySelector('span').textContent=on?'Пауза':'В эфир';
+    stream.querySelector('path').setAttribute('d',on?'M4 2h3v12H4zm5 0h3v12H9z':'M4 2l10 6-10 6z');
+    reload.hidden=on;
+    el('remaining').hidden=true;
+    status.textContent='';
+    window.b2wBook.stream(on);
+    if(on){rewind();startFeed();}
+    else{
+      stopFeed?.();strip.hidden=true;
+      el('source-kind').dataset.live='false';
+      setStamp();
+    }
+  }
+  window.addEventListener('offline',()=>{
+    if(!live)return;
+    stopFeed?.();
+    strip.hidden=true;
+    problem='Нет сети';
+    streamStatus();
+    window.b2wBook.offline();
+  });
+  window.addEventListener('online',()=>{
+    if(!live)return;
+    window.b2wBook.stream(true);
+    startFeed();
+  });
+  stream.hidden=false;
+  stream.onclick=()=>toggleLive(!live);
+  range.addEventListener('pointermove',()=>hoverIndex=+range.value);
+  range.addEventListener('pointerleave',()=>hoverIndex=null);
+
+  tiles.addEventListener('pointerleave',()=>{if(gridOn&&live)drawTiles();});
+  setInterval(()=>{
+    if(!live)return;
+    applyLatest();streamStatus();
+  },1000);
   list();select(current);
+  const preference=new URLSearchParams(location.search).get('live');
+  toggleLive(preference==='1'||(preference!=='0'&&location.protocol==='https:'));
+  if(live)document.querySelector('[data-layout=book]').click();
   new ResizeObserver(draw).observe(plot);
 })();

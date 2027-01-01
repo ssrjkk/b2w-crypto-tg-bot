@@ -1,11 +1,11 @@
-// Public, opt-in OHLC. Never write these observations into the personal workspace.
+// Public OHLC. Never write these observations into the personal workspace.
 (() => {
   'use strict';
-  async function readCandles(symbol, minutes) {
+  async function readCandles(symbol, minutes, includeOpen=false, signal) {
     const pair = (symbol === 'BTC' ? 'XBT' : symbol) + 'USD';
     const response = await fetch('https://api.kraken.com/0/public/OHLC?pair='+pair+'&interval='+minutes, {
       credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', cache:'no-store',
-      signal:AbortSignal.timeout(10000)
+      signal:signal??AbortSignal.timeout(10000)
     });
     if (!response.ok) throw new Error('Kraken HTTP '+response.status);
     const data = await response.json();
@@ -14,7 +14,7 @@
     if (!Array.isArray(rows) || rows.length < 2 || rows.length > 721) throw new Error('Invalid series');
     const bars = new Map();
     // The last Kraken interval is still open, even on an interval boundary.
-    for (const row of rows.slice(0,-1)) {
+    for (const row of includeOpen?rows:rows.slice(0,-1)) {
       const at = row[0]*1000;
       const [o,h,l,c,v] = [1,2,3,4,6].map(i=>Number(row[i]));
       if (!Number.isSafeInteger(at) || at%(minutes*60000) || bars.has(at)
@@ -26,6 +26,7 @@
     return bars;
   }
 
+  window.readCandles=readCandles;
   window.fetchBoard = async function(symbols, minutes, progress) {
     const interval = minutes*60000, count = minutes===5 ? 288 : 672;
     const series = {};

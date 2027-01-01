@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.coingecko.com https://api.kraken.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.coingecko.com https://api.kraken.com wss://ws.kraken.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>B2W Crypto — цены криптовалют, портфель и алерты</title>
-<meta name="description" content="Восемь синхронных графиков, тепловая карта и перемотка торгов. Свечи и стакан Kraken, котировки CoinGecko по запросу. Портфель и алерты в браузере.">
+<meta name="description" content="Восемь синхронных графиков, тепловая карта и перемотка торгов. Свечи и стакан Kraken в реальном времени, CoinGecko по запросу. Портфель и алерты в браузере.">
 <meta name="theme-color" content="#080808">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SSRJKK">
@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="assets/workspace.css">
 <script src="assets/kraken-snapshot.js" defer></script>
 <script src="assets/kraken-feed.js" defer></script>
+<script src="assets/stream.js" defer></script>
 <script src="assets/book.js" defer></script>
 <script src="assets/terminal.js" defer></script>
 <script src="assets/b2w-demo.js" defer></script>
@@ -57,10 +58,7 @@
     <div class="overview-head">
       <h1 id="headline">Обзор рынка</h1>
       <p class="stamp"><span id="source-kind">Архив Kraken</span> <time id="asof">31.12.2026 · 18:00 UTC</time></p>
-      <button id="reload-board" aria-label="Обновить обзор" type="button" title="Запросить закрытые свечи восьми активов у Kraken" disabled>
-        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 9m0-6v6h-6"/></svg>
-        <span>Обновить</span>
-      </button>
+      <button id="stream" type="button" aria-pressed="false" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2h3v12H4zm5 0h3v12H9z"/></svg><span>Эфир</span></button>
     </div>
     <button type="button" id="grid-view" title="Восемь графиков" aria-label="Сетка графиков" aria-pressed="false" hidden><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M10 2v16M2 10h16"/></svg><span>Сетка</span></button>
     <button type="button" id="focus-view" aria-label="Развернуть график" title="Развернуть график" aria-pressed="false" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6m0 6v6h-6M9 21H3v-6"/></svg><span>Развернуть график</span></button>
@@ -108,6 +106,7 @@
         <div id="overlays" role="group" aria-label="Простые скользящие средние">
           <button type="button" data-ma="20" aria-pressed="true" title="Средняя цена закрытия за 20 интервалов">SMA 20 <span></span></button>
           <button type="button" data-ma="50" aria-pressed="false" title="Средняя цена закрытия за 50 интервалов">SMA 50 <span></span></button>
+          <span id="remaining" title="До закрытия свечи" hidden></span>
           <select id="bar-size" aria-label="Интервал свечей" title="Интервал свечей"></select>
         </div>
         <div id="measure-info" hidden><output id="distance" aria-live="polite"></output><button type="button" id="measure-stop" aria-label="Сбросить измерение">×</button></div>
@@ -139,27 +138,35 @@
           <div class="book-title"><strong id="book-pair"></strong><button type="button" id="book-refresh">Обновить</button></div>
           <p id="book-state" role="status"></p>
           <div id="book-data" hidden>
-            <svg id="depth" viewBox="0 0 360 96" preserveAspectRatio="none" role="img" aria-label="Суммарный объём заявок по цене"></svg>
-            <div id="depth-scale"></div>
+            <div class="depth-wrap"><svg id="depth" viewBox="0 0 360 96" preserveAspectRatio="none" role="img" aria-label="Суммарный объём заявок по цене"></svg>
+            <output id="depth-tip" hidden></output></div>
+            <div id="depth-scale"></div><div id="pressure"><span></span><i></i><span></span></div>
             <div class="book-row book-label"><span>Цена, $</span><span id="book-unit"></span><span>Сумма, $</span></div>
             <div id="asks" class="down"></div>
             <div id="spread"></div>
             <div id="bids" class="up"></div>
           </div>
-          <p class="book-note">На графике слева покупки, справа продажи. Перемотка торгов не меняет снимок стакана.</p>
+          <p class="book-note">Доли по объёму 25 уровней с каждой стороны. Перемотка графика не влияет на стакан.</p>
         </section>
         <div class="columns"><span>Актив</span><span>График</span><span>Цена, $</span><span>Изм.</span></div>
         <div id="coins"></div>
         <div class="breadth"><span id="gainers"></span><div id="balance" aria-hidden="true"></div><span id="losers"></span></div>
       </aside>
     </div>
+    <div id="tape" hidden><strong>Сделки <small></small></strong><div></div></div>
     <div class="board-foot">
+      <button id="reload-board" aria-label="Обновить обзор" type="button" title="Запросить закрытые свечи восьми активов у Kraken" disabled>
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 9m0-6v6h-6"/></svg>
+        <span>Обновить</span>
+      </button>
       <span id="interval"></span>
       <details id="guide">
         <summary>Как читать терминал</summary>
         <p>Зелёный показывает рост от цены открытия, красный — снижение. Чем ярче цвет, тем сильнее движение. Размер плитки зависит от места в списке. Нажми на период со стрелкой над картой, чтобы отсортировать активы.</p>
         <p>Кнопка ▶ запускает перемотку. Двигай ползунок, чтобы сравнить восемь цен на один момент по UTC. Нажми на время справа, чтобы вернуться к концу периода.</p>
         <p>SMA 20 и SMA 50 показывают среднее арифметическое последних 20 и 50 цен закрытия. На линии шаг равен 5 минутам или часу, для свечей интервал можно выбрать справа от средних. Нажми на название средней, чтобы показать или скрыть её.</p>
+        <p>В эфире последняя свеча формируется. Интервалы свечей привязаны к UTC. Время вверху дано по UTC. При перемотке или измерении график фиксируется. Вернись в конец периода или заверши замер, чтобы увидеть свежие цены.</p>
+        <p>Лента сделок и стакан идут независимо от перемотки. Зелёная стрелка означает сделку по инициативе покупателя, красная — продавца. При потере потока резервные снимки помечены отдельно.</p>
         <p>В режиме сетки все восемь графиков используют одну шкалу изменений в процентах. Пунктир отмечает открытие. Веди курсором по графику или двигай ползунок, чтобы сравнить цены в один момент. Нажми на монету, чтобы открыть её график.</p>
         <p>Линейка измеряет изменение между двумя закрытиями. Выбери две точки мышью или касанием. С клавиатуры используй стрелки и Enter. Повторный выбор начинает новый замер.</p>
         <p>Вкладка «Стакан» запрашивает до 25 уровней с каждой стороны. График показывает накопленный объём в монетах, таблица — ближайшие шесть уровней с каждой стороны и стоимость заявок на каждом уровне в долларах.</p>
@@ -307,7 +314,7 @@
   <section class="boundary" aria-labelledby="boundary-title">
     <p class="kicker">08 / О сервисе</p>
     <h2 id="boundary-title">Возможности и ограничения B2W</h2>
-    <p>B2W помогает наблюдать за рынком и вести ручные записи. Обзор открывается на сохранённых <a href="https://docs.kraken.com/api-reference/market-data/get-ohlc-data" rel="noreferrer">свечах Kraken ↗</a>. Кнопка «Обновить» запрашивает закрытые свечи для выбранного периода. Сайт получает цены CoinGecko отдельно по кнопке и хранит ручные позиции только в браузере; уведомления не отправляются. Закрытый пилот не исполняет сделки и не принимает средства.</p>
+    <p>B2W помогает наблюдать за рынком и вести ручные записи. Обзор открывается на сохранённых <a href="https://docs.kraken.com/api-reference/market-data/get-ohlc-data" rel="noreferrer">свечах Kraken ↗</a>. При открытии терминал подключается к публичному потоку Kraken. Кнопка паузы останавливает поток. В этом режиме можно запросить закрытые свечи вручную. Сайт получает цены CoinGecko отдельно по кнопке и хранит ручные позиции только в браузере; уведомления не отправляются. Закрытый пилот не исполняет сделки и не принимает средства.</p>
     <div class="actions"><a class="button primary" href="https://t.me/b2wshitpost">Читать B2W ↗</a><a class="text-link" href="https://github.com/ssrjkk/b2w-crypto-tg-bot/blob/main/docs/release-checklist.md">Статус пилота ↗</a></div>
   </section>
 </main>

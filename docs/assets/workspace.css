@@ -541,3 +541,84 @@ body:has(dialog[open]) { overflow:hidden; }
   .tile-values strong { font-size:.77rem; }
   #tiles button { padding:8px; }
 }
+
+/* Exchange connection, tape and order book */
+#stream:not([hidden]) { display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; border:0; border-radius:6px; padding:0 12px; background:var(--lime); color:#10140c; font:540 .82rem var(--b2w-interface); }
+#stream:hover { background:#d2ff74; }
+#reload-board[hidden] { display:none; }
+#reload-board { font-size:.75rem; min-height:31px; }
+#source-kind { white-space:nowrap; }
+#source-kind[data-live=true] { color:var(--gain); }
+#source-kind[data-live=true]::before { background:var(--gain); box-shadow:0 0 0 4px #36dba215; }
+#tape:not([hidden]) { display:flex; align-items:center; gap:18px; border-top:1px solid var(--line); padding:12px 0; }
+#tape strong { white-space:nowrap; font-size:.78rem; font-weight:500; }
+#tape small,#tape time { color:var(--muted); font:600 .68rem var(--mono); }
+#tape strong small { margin-left:6px; }
+#tape div { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; flex:1; min-width:0; }
+#tape div span { display:flex; justify-content:space-between; align-items:center; gap:6px; padding-left:14px; border-left:1px solid #333b43; white-space:nowrap; }
+#tape b { color:var(--trend); font:600 .76rem var(--mono); }
+#pressure { display:flex; align-items:center; gap:10px; padding:10px 0 4px; font-size:.7rem; }
+#pressure span:first-child { color:var(--gain); }
+#pressure span:last-child { color:var(--loss); }
+#pressure i { flex:1; height:5px; background:linear-gradient(to right,var(--gain) var(--share),var(--page) var(--share) calc(var(--share) + 3px),var(--loss) calc(var(--share) + 3px)); }
+#book-state { font:600 .71rem var(--mono); }
+.book-row { font-variant-numeric:tabular-nums; }
+#asks .book-row:hover,#bids .book-row:hover { background-color:#202a33; }
+#spread { border-block:1px solid #2a323b; }
+#depth { height:clamp(74px,10vh,165px); }
+#overview:has(#tape:not([hidden])) .plot { min-height:clamp(322px,calc(100dvh - 460px),690px); }
+@media(max-width:1590px){
+  #tape div { grid-template-columns:repeat(4,1fr); }
+  #tape span:nth-child(n+5) { display:none; }
+}
+@media(max-width:1310px){
+  #tape div { grid-template-columns:repeat(3,1fr); }
+  #tape span:nth-child(n+4) { display:none; }
+}
+@media(max-width:1090px){
+  #tape div { grid-template-columns:repeat(2,1fr); }
+  #tape span:nth-child(n+3) { display:none; }
+  .stamp time { font-size:.64rem; }
+  #stream:not([hidden]) { padding-inline:8px; }
+}
+@media(max-width:760px){
+  #stream:not([hidden]) { grid-area:1/6; font-size:.76rem; }
+  #tape:not([hidden]) { gap:8px; }
+  #tape div { display:flex; overflow-x:auto; scrollbar-width:none; }
+  #tape div span { gap:12px; padding-left:8px; }
+  #tape strong small { display:block; margin-left:0; }
+  #overview:has(#tape:not([hidden])) .plot { min-height:clamp(260px,35vh,355px); }
+  .stamp { order:initial; }
+}
+@media(max-width:370px){
+  #stream:not([hidden]) { font-size:.7rem; padding:0 5px; min-height:32px; }
+  .stamp time { font-size:.59rem; }
+  .stamp { font-size:.65rem; }
+}
+
+#remaining { margin-left:auto; color:var(--gain); font:600 .72rem var(--mono); }
+#remaining:not([hidden])+#bar-size { margin-left:0; }
+.depth-wrap { position:relative; cursor:crosshair; }
+.depth-wrap:has(#depth-tip:not([hidden]))::before { content:''; pointer-events:none; position:absolute; inset:0 auto 0 var(--cursor); border-left:1px dashed #aec1ce; }
+#depth-tip { position:absolute; top:0; left:50%; transform:translateX(-50%); pointer-events:none; white-space:nowrap; padding:4px 8px; border:1px solid #455261; border-radius:4px; background:#14191ff5; font:600 .72rem var(--mono); }
+#book .book-title { border-top:1px solid var(--line); padding-top:7px; }
+#book .book-note { font-size:.69rem; }
+#book #spread { color:#e4ebf3; font-size:.8rem; letter-spacing:.015em; }
+#tape b,#tape time,#tape small { font-variant-numeric:tabular-nums; }
+#tape div span { min-width:0; }
+@media(max-width:940px){
+  .instrument #tape:not([hidden]) { margin-top:10px; padding:10px 0 0; }
+  .instrument #tape div span { min-width:max-content; }
+  .instrument #tape div { display:flex; overflow-x:auto; scrollbar-width:thin; }
+}
+@media(max-width:560px){
+  #remaining { display:none; }
+  #remaining:not([hidden])+#bar-size { margin-left:auto; }
+}
+@media(min-width:941px) and (max-width:1070px){
+  #overlays:not([hidden]) { gap:.7rem; }
+  #overlays button { font-size:.67rem; }
+}
+@media(min-width:761px){
+  #tape div span { gap:3px; padding-left:9px; }
+}
