@@ -726,6 +726,37 @@ def check_chart_actions(browser, url, width):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
+    page.locator("#focus-view").click()
+    page.locator("#grid-view").click()
+    expect(page.locator("#tiles button")).to_have_count(8)
+    first = page.locator("#tiles strong").first
+    latest = first.inner_text()
+    page.locator("#timeline").press("Home")
+    expect(first).not_to_have_text(latest)
+    page.locator("#timeline").press("End")
+    page.locator("#tiles button").nth(1).click()
+    expect(page.locator("#pair")).to_have_text("Ethereum")
+    expect(page.locator("#matrix")).to_be_hidden()
+    page.locator('[data-sym="BTC"]').click()
+    expect(page.locator('#bar-size')).to_have_value("3")
+    expect(page.locator("#scrub")).to_have_attribute("max", "95")
+    page.locator("#bar-size").select_option("6")
+    expect(page.locator("#scrub")).to_have_attribute("max", "47")
+    page.locator("#ruler").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")
+    expect(page.locator("#distance-box")).to_have_count(1)
+    expect(page.locator("#distance")).to_contain_text("30 мин")
+    movement = page.evaluate("""() => {
+        const rows=window.b2wSnapshot.day.BTC;
+        return Math.abs(100*(rows[11][3]/rows[5][3]-1)).toFixed(2).replace('.',',')+'%';
+    }""")
+    expect(page.locator("#distance")).to_contain_text(movement)
+    page.locator("#measure-stop").click()
+    expect(page.locator("#distance-box")).to_have_count(0)
+    page.locator('[data-view="line"]').click()
     expect(page.locator("#plot .ma20")).to_have_count(1)
     expected = page.evaluate("""() => {
         const prices = window.b2wSnapshot.day.BTC.slice(-20).map(row=>row[3]);
@@ -736,6 +767,9 @@ def check_chart_actions(browser, url, width):
     page.locator('[data-ma="50"]').click()
     expect(page.locator("#plot .ma50")).to_have_count(1)
     page.locator('[data-view="bars"]').click()
+    expect(page.locator("#bar-size")).to_have_value("6")
+    expect(page.locator("#plot .ma50")).to_have_count(0)
+    page.locator("#bar-size").select_option("3")
     expect(page.locator("#plot .ma50")).to_have_count(1)
     page.locator('[data-view="line"]').click()
     page.keyboard.press("/")
@@ -771,6 +805,51 @@ def check_chart_actions(browser, url, width):
     page.locator("#pair-portfolio").click()
     expect(page.locator("#local-quantity")).to_have_value("0.5")
     page.keyboard.press("Escape")
+    assert not errors, errors
+    context.close()
+
+
+def check_order_book(browser, url):
+    context = browser.new_context(viewport={"width": 390, "height": 820})
+    page = context.new_page()
+    calls, errors = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def depth(route):
+        calls.append(route.request.url)
+        bids = [[str(100-i), "2", 1] for i in range(25)]
+        asks = [[str(101+i), "3", 1] for i in range(25)]
+        if len(calls) == 2:
+            bids[0][0] = "110"
+        pair = "XXBTZUSD" if "XBTUSD" in calls[-1] else "XETHZUSD"
+        route.fulfill(json={"error": [], "result": {pair: {"bids": bids, "asks": asks}}},
+                      headers={"Access-Control-Allow-Origin": "*"})
+
+    context.route("https://api.kraken.com/0/public/Depth?*", depth)
+    page.goto(url)
+    assert not calls
+    page.locator('[data-layout="book"]').click()
+    expect(page.locator("#spread")).to_contain_text("$1,00")
+    expect(page.locator("#asks .book-row")).to_have_count(6)
+    expect(page.locator("#asks .book-row").last).to_contain_text("303,00")
+    expect(page.locator("#bids .book-row").first).to_contain_text("200,00")
+    expect(page.locator("#depth path")).to_have_count(4)
+    expect(page.locator("#coins")).to_be_hidden()
+    page.locator("#book-refresh").click()
+    expect(page.locator("#book-state")).to_contain_text("недоступен")
+    expect(page.locator("#book-data")).to_be_hidden()
+    page.locator("#choose-pair").click()
+    page.locator("#lookup").fill("ETH")
+    page.keyboard.press("Enter")
+    expect(page.locator("#finder")).to_be_hidden()
+    expect(page.locator("#book-pair")).to_contain_text("ETH")
+    expect(page.locator("#book-data")).to_be_hidden()
+    assert len(calls) == 2
+    page.locator("#book-refresh").click()
+    expect(page.locator("#book-data")).to_be_visible()
+    assert "pair=ETHUSD" in calls[-1]
+    page.locator('[data-layout="heat"]').click()
+    expect(page.locator("#coins")).to_be_visible()
     assert not errors, errors
     context.close()
 
@@ -852,6 +931,7 @@ def main():
                         check(browser, url, width)
                     check_chart_actions(browser, url, 390)
                     check_chart_actions(browser, url, 1440)
+                    check_order_book(browser, url)
                     check_board_feed(browser, url)
                     check_workspace_conflicts(browser, url)
                     no_js = browser.new_context(java_script_enabled=False)

@@ -6,17 +6,17 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.coingecko.com https://api.kraken.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>B2W Crypto — цены криптовалют, портфель и алерты</title>
-<meta name="description" content="Тепловая карта восьми криптовалют, сравнение графиков и перемотка торгов. Свечи Kraken и котировки CoinGecko по запросу. Портфель и алерты в браузере.">
+<meta name="description" content="Восемь синхронных графиков, тепловая карта и перемотка торгов. Свечи и стакан Kraken, котировки CoinGecko по запросу. Портфель и алерты в браузере.">
 <meta name="theme-color" content="#080808">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SSRJKK">
 <meta property="og:title" content="B2W Crypto — цены криптовалют, портфель и алерты">
-<meta property="og:description" content="Сравни криптовалюты на одном графике и перемотай торги на тепловой карте. Веди портфель и настраивай алерты без регистрации.">
+<meta property="og:description" content="Сравни восемь графиков, измерь движение цены и посмотри стакан Kraken. Веди портфель и настраивай алерты без регистрации.">
 <meta property="og:url" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/">
 <meta property="og:locale" content="ru_RU">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="B2W Crypto — цены криптовалют, портфель и алерты">
-<meta name="twitter:description" content="Сравни криптовалюты на одном графике и перемотай торги на тепловой карте. Веди портфель и настраивай алерты без регистрации.">
+<meta name="twitter:description" content="Сравни восемь графиков, измерь движение цены и посмотри стакан Kraken. Веди портфель и настраивай алерты без регистрации.">
 <link rel="icon" href="assets/b2w-mark.webp" type="image/webp">
 <link rel="canonical" href="https://ssrjkk.github.io/b2w-crypto-tg-bot/">
 <meta property="og:image" content="https://ssrjkk.github.io/b2w-crypto-tg-bot/og-card.png">
@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="assets/workspace.css">
 <script src="assets/kraken-snapshot.js" defer></script>
 <script src="assets/kraken-feed.js" defer></script>
+<script src="assets/book.js" defer></script>
 <script src="assets/terminal.js" defer></script>
 <script src="assets/b2w-demo.js" defer></script>
 <script src="assets/workspace.js" defer></script>
@@ -53,29 +54,36 @@
         <a href="#history-heading">История цены</a><a href="#convert">Конвертер</a><a href="#workspace">Мои данные</a><a href="#wallet">Кошелёк</a><a href="#pilot">Mini App</a><a href="#boundary-title">О сервисе</a>
       </div></details>
     </nav>
+    <div class="overview-head">
+      <h1 id="headline">Обзор рынка</h1>
+      <p class="stamp"><span id="source-kind">Архив Kraken</span> <time id="asof">31.12.2026 · 18:00 UTC</time></p>
+      <button id="reload-board" aria-label="Обновить обзор" type="button" title="Запросить закрытые свечи восьми активов у Kraken" disabled>
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 9m0-6v6h-6"/></svg>
+        <span>Обновить</span>
+      </button>
+    </div>
+    <button type="button" id="grid-view" title="Восемь графиков" aria-label="Сетка графиков" aria-pressed="false" hidden><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M10 2v16M2 10h16"/></svg><span>Сетка</span></button>
     <button type="button" id="focus-view" aria-label="Развернуть график" title="Развернуть график" aria-pressed="false" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6m0 6v6h-6M9 21H3v-6"/></svg><span>Развернуть график</span></button>
     <a class="tg" href="https://t.me/b2wshitpost"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M2 11 21 3q2-1 1 2l-3 15q-.2 1.7-2 .6l-7-5.2 8-8-10 7L2 13q-2-1 0-2"/></svg>Telegram</a>
   </div>
 </header>
 <main class="frame" id="main" tabindex="-1">
   <section id="overview" aria-labelledby="headline">
-    <div class="overview-head">
-      <h1 id="headline">Обзор рынка</h1>
-      <p class="stamp"><span id="source-kind">Архив Kraken</span> <time id="asof">31.12.2026 · 18:00 UTC</time></p>
-      <button id="reload-board" type="button" title="Запросить закрытые свечи восьми активов у Kraken" disabled>
-        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 9m0-6v6h-6"/></svg>
-        <span>Обновить обзор</span>
-      </button>
-    </div>
     <p id="feed-status" role="status"></p>
     <div class="terminal" hidden>
-      <article class="instrument" aria-labelledby="pair">
+      <div class="quote-strip">
         <div class="asset-head">
-          <div id="symbol-icon"></div><h2 id="pair">Bitcoin</h2><span id="ticker">BTC / USD</span>
-          <a id="pair-portfolio" href="#local-portfolio" aria-label="Добавить позиции" title="Добавить позиции"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>В портфель</span></a>
-          <a class="new-alert" href="#local-alerts" id="pair-alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0v4l2 4H3l2-4ZM9 21h6"/></svg>Алерт</a>
-        </div>
+          <div id="symbol-icon"></div><h2 id="pair">Bitcoin</h2><span id="ticker">BTC / USD</span><button id="choose-pair" type="button" title="Сменить актив" aria-label="Сменить актив"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 6 5 5 5-5"/></svg></button></div>
         <div class="spot"><strong id="close"></strong><span id="delta"></span></div>
+        <dl class="stats">
+          <div><dt>Открытие</dt><dd id="open"></dd></div>
+          <div class="span-range"><dt>Минимум</dt><dd id="low"></dd><dt>Максимум</dt><dd id="high"></dd><dd id="corridor" aria-hidden="true"></dd></div>
+          <div><dt id="volume-label">Объём</dt><dd id="volume"></dd></div>
+        </dl>
+        <div class="trade-actions"><a id="pair-portfolio" href="#local-portfolio" aria-label="Добавить позиции" title="Добавить позиции"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>В портфель</span></a>
+          <a class="new-alert" href="#local-alerts" id="pair-alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0v4l2 4H3l2-4ZM9 21h6"/></svg>Алерт</a></div>
+      </div>
+      <article class="instrument" aria-labelledby="pair">
         <div class="switches">
           <div id="ranges" role="group" aria-label="Период архива">
             <button data-days="1" aria-pressed="true">24 ч</button><button data-days="7" aria-pressed="false">7 д</button><button data-days="14" aria-pressed="false">14 д</button><button data-days="28" aria-pressed="false">28 д</button>
@@ -84,59 +92,77 @@
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="10" r="6"/><circle cx="13" cy="10" r="5"/></svg>
             <select id="versus" aria-label="Сравнить с активом"><option value="">Сравнить</option></select>
           </label>
+          <button id="ruler" type="button" title="Измерить движение цены" aria-label="Измерить движение цены" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6"><path d="M2 15 15 2l7 7L9 22zM6 11l3 3m0-6 2 2m1-5 3 3"/></svg></button>
           <button id="pick" type="button" title="Выбрать цену алерта на графике" aria-label="Выбрать цену алерта на графике" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 1v7m0 8v7M1 12h7m8 0h7"/></svg></button>
           <div id="modes" role="group" aria-label="Вид графика">
-            <button aria-label="Линия" aria-pressed="true" data-view="line"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M1 15l6-7 4 4 8-9"/></svg></button>
-            <button aria-label="Свечи" aria-pressed="false" data-view="bars"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 4v4m0 7v4M3 8h4v7H3zM14 1v3m0 7v5m-2-12h4v7h-4z"/></svg></button>
+            <button aria-label="Линия" title="Линия" aria-pressed="false" data-view="line"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M1 15l6-7 4 4 8-9"/></svg></button>
+            <button aria-label="Свечи" title="Свечи" aria-pressed="true" data-view="bars"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 4v4m0 7v4M3 8h4v7H3zM14 1v3m0 7v5m-2-12h4v7h-4z"/></svg></button>
           </div>
+        </div>
+        <div id="matrix" hidden>
+          <div class="matrix-label"><strong>Изменение от открытия</strong><span id="matrix-time"></span></div>
+          <div id="tiles"></div>
         </div>
         <div id="legend" hidden></div>
         <div id="pick-hint" hidden>Коснись графика на уровне цены или выбери точку стрелками и нажми Enter. <button type="button" id="pick-stop">Отмена</button></div>
         <div id="overlays" role="group" aria-label="Простые скользящие средние">
           <button type="button" data-ma="20" aria-pressed="true" title="Средняя цена закрытия за 20 интервалов">SMA 20 <span></span></button>
           <button type="button" data-ma="50" aria-pressed="false" title="Средняя цена закрытия за 50 интервалов">SMA 50 <span></span></button>
-          <span id="bar-size"></span>
+          <select id="bar-size" aria-label="Интервал свечей" title="Интервал свечей"></select>
         </div>
+        <div id="measure-info" hidden><output id="distance" aria-live="polite"></output><button type="button" id="measure-stop" aria-label="Сбросить измерение">×</button></div>
         <div class="plot">
           <svg id="plot" role="img" aria-label="Архивный график Kraken"></svg>
           <input id="scrub" type="range" min="0" aria-label="Время и цена в архиве">
           <output for="scrub" id="readout" hidden></output>
         </div>
         <div id="markers" hidden></div>
-        <dl class="stats">
-          <div><dt>Открытие</dt><dd id="open"></dd></div>
-          <div><dt>Максимум</dt><dd id="high"></dd></div>
-          <div><dt>Минимум</dt><dd id="low"></dd></div>
-          <div><dt id="volume-label">Объём</dt><dd id="volume"></dd></div>
-        </dl>
+        <div class="timeline" title="Перемотка торгов · время UTC">
+          <button id="playback" aria-label="Воспроизвести движение рынка" title="Воспроизвести движение рынка">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3l12 7-12 7Z"/></svg>
+          </button>
+          <button id="speed" title="Скорость воспроизведения" aria-label="Скорость воспроизведения">1×</button>
+          <input id="timeline" aria-label="Срез рынка за период" type="range" min="1" max="288" value="288">
+          <button id="end-time" title="Вернуться к концу периода" aria-label="Вернуться к концу периода"></button>
+        </div>
       </article>
       <aside class="instruments heat" aria-label="Активы Kraken">
         <div class="watch-head">
           <div id="layouts" role="group" aria-label="Вид списка">
             <button aria-pressed="true" data-layout="heat"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h8v8H1zM10 1h5v8h-5zM1 10h5v5H1zM7 10h8v5H7z"/></svg>Карта</button>
             <button aria-pressed="false" data-layout="list"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 2h14v2H1zm0 5h14v2H1zm0 5h14v2H1z"/></svg>Список</button>
+            <button aria-pressed="false" data-layout="book" title="Запросить стакан Kraken"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h14v2H1zm0 4h9v2H1zm0 4h6v2H1zm0 4h11v2H1z"/></svg>Стакан</button>
           </div>
           <button id="sort-archive" aria-label="Сортировать по изменению" title="Сортировка по изменению">24 ч ↕</button>
         </div>
+        <section id="book" hidden aria-label="Биржевой стакан Kraken">
+          <div class="book-title"><strong id="book-pair"></strong><button type="button" id="book-refresh">Обновить</button></div>
+          <p id="book-state" role="status"></p>
+          <div id="book-data" hidden>
+            <svg id="depth" viewBox="0 0 360 96" preserveAspectRatio="none" role="img" aria-label="Суммарный объём заявок по цене"></svg>
+            <div id="depth-scale"></div>
+            <div class="book-row book-label"><span>Цена, $</span><span id="book-unit"></span><span>Сумма, $</span></div>
+            <div id="asks" class="down"></div>
+            <div id="spread"></div>
+            <div id="bids" class="up"></div>
+          </div>
+          <p class="book-note">На графике слева покупки, справа продажи. Перемотка торгов не меняет снимок стакана.</p>
+        </section>
         <div class="columns"><span>Актив</span><span>График</span><span>Цена, $</span><span>Изм.</span></div>
         <div id="coins"></div>
-        <div class="timeline" title="Перемотка торгов · время UTC">
-          <button id="playback" aria-label="Воспроизвести движение рынка" title="Воспроизвести движение рынка">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5 3l12 7-12 7Z"/></svg>
-          </button>
-          <input id="timeline" aria-label="Срез рынка за период" type="range" min="1" max="288" value="288">
-          <button id="end-time" title="Вернуться к концу периода" aria-label="Вернуться к концу периода"></button>
-        </div>
         <div class="breadth"><span id="gainers"></span><div id="balance" aria-hidden="true"></div><span id="losers"></span></div>
       </aside>
     </div>
     <div class="board-foot">
       <span id="interval"></span>
       <details id="guide">
-        <summary>Как читать карту</summary>
+        <summary>Как читать терминал</summary>
         <p>Зелёный показывает рост от цены открытия, красный — снижение. Чем ярче цвет, тем сильнее движение. Размер плитки зависит от места в списке. Нажми на период со стрелкой над картой, чтобы отсортировать активы.</p>
         <p>Кнопка ▶ запускает перемотку. Двигай ползунок, чтобы сравнить восемь цен на один момент по UTC. Нажми на время справа, чтобы вернуться к концу периода.</p>
-        <p>SMA 20 и SMA 50 показывают среднее арифметическое последних 20 и 50 цен закрытия. На линии шаг равен 5 минутам или часу, на свечах он зависит от масштаба. Нажми на название средней, чтобы показать или скрыть её.</p>
+        <p>SMA 20 и SMA 50 показывают среднее арифметическое последних 20 и 50 цен закрытия. На линии шаг равен 5 минутам или часу, для свечей интервал можно выбрать справа от средних. Нажми на название средней, чтобы показать или скрыть её.</p>
+        <p>В режиме сетки все восемь графиков используют одну шкалу изменений в процентах. Пунктир отмечает открытие. Веди курсором по графику или двигай ползунок, чтобы сравнить цены в один момент. Нажми на монету, чтобы открыть её график.</p>
+        <p>Линейка измеряет изменение между двумя закрытиями. Выбери две точки мышью или касанием. С клавиатуры используй стрелки и Enter. Повторный выбор начинает новый замер.</p>
+        <p>Вкладка «Стакан» запрашивает до 25 уровней с каждой стороны. График показывает накопленный объём в монетах, таблица — ближайшие шесть уровней с каждой стороны и стоимость заявок на каждом уровне в долларах.</p>
         <p>Для алерта нажми правой кнопкой по нужной цене. На телефоне выбери прицел над графиком и коснись уровня. Оранжевая линия отмечает активный алерт, голубая — среднюю цену покупки.</p>
         <p>«Сравнить» показывает две монеты на общей шкале в процентах от открытия. Для возврата к ценам выбери линию или свечи.</p>
       </details>
@@ -281,7 +307,7 @@
   <section class="boundary" aria-labelledby="boundary-title">
     <p class="kicker">08 / О сервисе</p>
     <h2 id="boundary-title">Возможности и ограничения B2W</h2>
-    <p>B2W помогает наблюдать за рынком и вести ручные записи. Обзор открывается на сохранённых <a href="https://docs.kraken.com/api-reference/market-data/get-ohlc-data" rel="noreferrer">свечах Kraken ↗</a>. Кнопка «Обновить обзор» запрашивает закрытые свечи для выбранного периода. Сайт получает цены CoinGecko отдельно по кнопке и хранит ручные позиции только в браузере; уведомления не отправляются. Закрытый пилот не исполняет сделки и не принимает средства.</p>
+    <p>B2W помогает наблюдать за рынком и вести ручные записи. Обзор открывается на сохранённых <a href="https://docs.kraken.com/api-reference/market-data/get-ohlc-data" rel="noreferrer">свечах Kraken ↗</a>. Кнопка «Обновить» запрашивает закрытые свечи для выбранного периода. Сайт получает цены CoinGecko отдельно по кнопке и хранит ручные позиции только в браузере; уведомления не отправляются. Закрытый пилот не исполняет сделки и не принимает средства.</p>
     <div class="actions"><a class="button primary" href="https://t.me/b2wshitpost">Читать B2W ↗</a><a class="text-link" href="https://github.com/ssrjkk/b2w-crypto-tg-bot/blob/main/docs/release-checklist.md">Статус пилота ↗</a></div>
   </section>
 </main>

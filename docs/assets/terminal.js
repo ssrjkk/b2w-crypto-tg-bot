@@ -44,7 +44,7 @@
   }
   const step=()=>days===1?300000:3600000;
   const plot=el('plot'), range=el('scrub'), tip=el('readout');
-  let current='BTC',days=1,view='line',order=0,geometry;
+  let current='BTC',days=1,view='bars',order=0,geometry;
   const versus=el('versus'), reload=el('reload-board'), status=el('feed-status');
   const symbols=Object.keys(coins);
   for (const s of symbols) versus.add(new Option(s,s));
@@ -75,7 +75,7 @@
       status.textContent='Не удалось получить полный ряд Kraken. На экране остались прежние данные.';
     } finally {
       retryAt=performance.now()+30000;
-      label.textContent='Обновить обзор';
+      label.textContent='Обновить';
       reload.disabled=false;
     }
   };
@@ -86,10 +86,15 @@
     if(values.length===1)values.unshift(a[0][0]);
     const lo=Math.min(...values),span=Math.max(...values)-lo||1;
     const points=values.map((v,i)=>[i*83/(values.length-1),25-22*(v-lo)/span].map(x=>x.toFixed(1)).join(',')).join(' ');
-    return '<svg class="spark" preserveAspectRatio="none" aria-hidden="true" viewBox="0 0 83 28"><polyline points="'+points+'" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+    return '<svg class="spark" preserveAspectRatio="none" aria-hidden="true" viewBox="0 0 83 28"><polygon fill="currentColor" opacity=".13" points="0,29 '+points+' 83,29"/><polyline points="'+points+'" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
   }
   const timeline=el('timeline'), play=el('playback'), endTime=el('end-time');
-  let timer=0;
+  let timer=0, speed=1;
+  el('speed').onclick=()=>{
+    speed=speed===4 ? .5:speed*2;
+    el('speed').textContent=String(speed).replace('.',',')+'×';
+  };
+  el('choose-pair').onclick=()=>el('finder-open').click();
   function pause(){
     clearInterval(timer);
     timer=0;
@@ -113,6 +118,7 @@
       el('shade').setAttribute('visibility',active?'visible':'hidden');
     }
     updateMetrics();
+    if(gridOn)inspectTiles(+timeline.value-1);
     updateAverages();
     if(line){
       line.setAttribute('visibility',active?'visible':'hidden');
@@ -131,17 +137,20 @@
     list(false);
     if(timeline.value===timeline.max)pause();
   }
-  timeline.oninput=()=>{pause();frame();};
+  timeline.oninput=()=>{pause();stopPicking();frame();};
   endTime.onclick=()=>{rewind();list(false);play.focus();};
   play.onclick=()=>{
+    stopPicking();
     if(timer){pause();return;}
     if(timeline.value===timeline.max)timeline.value=1;
     play.title='Пауза';
     play.setAttribute('aria-label',play.title);
     play.querySelector('path').setAttribute('d','M4 3h4v14H4zm8 0h4v14h-4z');
     frame();
+    let cursor=Number(timeline.value);
     timer=setInterval(()=>{
-      timeline.value=Number(timeline.value)+Math.ceil(Number(timeline.max)/180);
+      cursor+=speed*Math.ceil(Number(timeline.max)/180);
+      timeline.value=Math.round(cursor);
       frame();
     },85);
   };
@@ -182,6 +191,7 @@
     stopPicking();
     if(versus.value===s)versus.value=current;
     current=s;
+    window.b2wBook.select(s);
     for(const option of versus.options)option.disabled=option.value===s;
     for(const b of el('coins').children)b.setAttribute('aria-pressed',b.dataset.sym===s);
 
@@ -203,8 +213,11 @@
     el('delta').className=change<0?'down':'up';
     el('delta').textContent=pct(change)+' · '+(partial?'срез':days===1?'24 ч':days+' д');
     el('open').textContent=usd(a[0][0]);
-    el('high').textContent=usd(extent(a,1,Math.max));
-    el('low').textContent=usd(extent(a,2,Math.min));
+    const low=extent(a,2,Math.min), high=extent(a,1,Math.max);
+    el('high').textContent=usd(high);
+    el('low').textContent=usd(low);
+    const location=high===low ? .5 : (a.at(-1)[3]-low)/(high-low);
+    el('corridor').style.setProperty('--position',100*location+'%');
     el('volume-label').textContent='Объём, '+s;
     el('volume').textContent=volumes.format(a.reduce((v,r)=>v+r[4],0));
     plot.setAttribute('aria-label',versus.value?el('legend').innerText:s+' / USD · Kraken · '+pct(change));
@@ -243,17 +256,35 @@
       button.querySelector('span').textContent=at in values?usd(values[at]):'—';
     }
   }
+  const barSize=el('bar-size'), buckets=new Map();
+  barSize.onchange=()=>{
+    stopPicking();
+    buckets.set(days,+barSize.value);
+    draw();
+  };
+  function setIntervalOptions(count){
+    const options=view==='line'?[1]:days===1?[1,3,6,12]:[1,2,4,8,12,24].filter(n=>24*days/n<=336);
+    const label=n=>n*minutes()<60?n*minutes()+' мин':n*minutes()/60+' ч';
+    barSize.replaceChildren(...options.map(n=>new Option(label(n),n)));
+    barSize.value=String(count);
+    barSize.disabled=view==='line';
+    el('interval').textContent='Kraken · '+(view==='bars'?'свечи ':'шаг ')+label(count)+' · объём в '+current;
+  }
   function draw(){
     const a=series(current), n=a.length, width=plot.clientWidth, height=plot.clientHeight;
+    if(gridOn){drawTiles();return;}
     if(width<120)return;
-    const w=width-(width<500?68:88), h=height-30, top=15, bottom=h-58;
+    const axisWidth=width<500?66:86;
+    const w=width-axisWidth-(versus.value?0:width<500?9:24), h=height-30, top=30, bottom=h-72;
     const compare=versus.value;
     el('legend').hidden=!compare;
     el('pick').disabled=!!compare;
+    el('ruler').disabled=!!compare;
     el('overlays').hidden=!!compare;
     if(compare){el('markers').hidden=true;drawComparison(a,series(compare),width,height,w,h);return;}
     const hi=extent(a,1,Math.max),lo=extent(a,2,Math.min),maxVolume=extent(a,4,Math.max)||1;
     const x=i=>(i+.5)*w/n, y=v=>top+(hi-v)/(hi-lo||1)*(bottom-top);
+    const axis=width-axisWidth;
     const stroke=move(a)<0?'var(--loss)':'var(--gain)';
 
     range.style.width=w+'px'; tip.hidden=true;
@@ -265,14 +296,20 @@
       parts.push('<path class="grid" d="M'+left+' 0V'+h+'"/><text x="'+left+'" y="'+(height-7)+'" text-anchor="'+(i===0?'start':i===ticks?'end':'middle')+'">'+(days===1?clock:date).format(at)+'</text>');
     }
     const lastY=y(a.at(-1)[3]);
-    for(let i=0;i<=4;i++){
-      const v=lo+(hi-lo)*i/4,yy=y(v);
-      parts.push('<path class="grid" d="M0 '+yy+'H'+w+'"/>');
-      if(Math.abs(lastY-yy)>21)parts.push('<text x="'+(w+9)+'" y="'+(yy+4)+'">'+usd(v)+'</text>');
+    // Round the scale to legible price intervals and keep the last-price badge clear.
+    const ideal=(hi-lo)/Math.max(3,Math.floor((bottom-top)/58));
+    const unit=10**Math.floor(Math.log10(ideal||1));
+    const stride=unit*[1,2,2.5,5,10].find(n=>unit*n>=ideal);
+    const base=Math.ceil(lo/stride)*stride;
+    for(let i=0;i<20;i++){
+      const v=base+i*stride,yy=y(v);
+      if(v>hi)break;
+      parts.push('<path class="grid" d="M0 '+yy+'H'+axis+'"/>');
+      if(Math.abs(lastY-yy)>21)parts.push('<text x="'+(axis+9)+'" y="'+(yy+4)+'">'+usd(v)+'</text>');
     }
     const dx=w/n;
     // Use full intervals so the crosshair and the volume bars match the candles.
-    const bin=days===1?(width<500?4:3):days/7*(width<500?3:2);
+    const bin=buckets.get(days)??(days===1?3:days/7*2);
     const count=view==='bars'?bin:1;
     const groups=[];
     for(let i=0;i<n;i+=count){
@@ -280,16 +317,14 @@
       groups.push([x(i+(batch.length-1)/2),batch[0][0],extent(batch,1,Math.max),extent(batch,2,Math.min),batch.at(-1)[3],batch.reduce((sum,r)=>sum+r[4],0)]);
     }
     geometry={w,groups,y,count,hi,lo,top,bottom};
-    const size=count*minutes();
-    el('bar-size').textContent=(size>=60?size/60+' ч':size+' мин');
-    el('interval').textContent='Kraken · '+(view==='bars'?'свечи ':'шаг ')+(size>=60?size/60+' ч':size+' мин')+' · объём в '+current;
+    setIntervalOptions(count);
     range.max=groups.length-1;
     range.value=range.max;
     range.setAttribute('aria-label',view==='bars'?'Свеча в архиве':'Время и цена в архиве');
     const vmax=extent(groups,5,Math.max)||maxVolume;
     for(const [cx,o,high,low,c,v] of groups){
       const color=c>=o?'var(--gain)':'var(--loss)';
-      const barWidth=Math.max(1,dx*count*.74);
+      const barWidth=Math.max(.65,dx*count*.74);
       parts.push('<path d="M'+cx+' '+h+'v-'+(v/vmax*46)+'" stroke="'+color+'" opacity=".36" stroke-width="'+barWidth+'"/>');
       if(view==='bars')parts.push('<path stroke="'+color+'" d="M'+cx+' '+y(high)+'V'+y(low)+'"/><rect fill="'+color+'" x="'+(cx-barWidth/2)+'" y="'+y(Math.max(o,c))+'" width="'+barWidth+'" height="'+Math.max(1,Math.abs(y(o)-y(c)))+'"/>');
     }
@@ -298,10 +333,20 @@
       parts.push('<path fill="url(#wash)" d="'+path+' L'+w+' '+h+'H0Z"/><path d="'+path+'" fill="none" stroke="'+stroke+'" stroke-width="2" stroke-linejoin="round"/><circle cx="'+x(n-1)+'" cy="'+lastY+'" r="4" fill="'+stroke+'"/>');
     }
     drawAverages(parts);
-    parts.push('<path stroke="'+stroke+'" opacity=".6" stroke-dasharray="3 5" d="M0 '+lastY+'H'+w+'"/><rect x="'+w+'" y="'+(lastY-11)+'" width="'+(width-w)+'" height="22" fill="'+stroke+'" rx="3"/><text class="tag" x="'+((width+w)/2)+'" y="'+(lastY+4)+'" text-anchor="middle">'+usd(a.at(-1)[3])+'</text><g id="mark" visibility="hidden"><path stroke="#aaa" stroke-dasharray="3 3" d="M0 0V'+h+'"/><circle r="4" fill="white"/></g>');
+    if(view==='bars'&&hi>lo){
+      for(const [price,column,offset] of [[hi,2,-12],[lo,3,19]]){
+        const cx=groups.find(bar=>bar[column]===price)[0];
+        const direction=cx<w/2?1:-1;
+        const edge=cx+direction*15, base=y(price)+offset;
+        parts.push(`<path d="M${cx} ${y(price)}v${offset-4}H${edge}" stroke="#737d88" fill="none"/>
+          <text class="extreme" x="${edge+direction*5}" y="${base}" text-anchor="${direction===1?'start':'end'}">${usd(price)}</text>`);
+      }
+    }
+    parts.push('<path stroke="'+stroke+'" opacity=".6" stroke-dasharray="3 5" d="M0 '+lastY+'H'+axis+'"/><rect x="'+axis+'" y="'+(lastY-11)+'" width="'+axisWidth+'" height="22" fill="'+stroke+'" rx="3"/><text class="tag" x="'+((width+axis)/2)+'" y="'+(lastY+4)+'" text-anchor="middle">'+usd(a.at(-1)[3])+'</text><g id="mark" visibility="hidden"><path class="cross-price" stroke="#97a6b5" stroke-dasharray="3 4"/><path stroke="#aaa" stroke-dasharray="3 3" d="M0 0V'+h+'"/><circle r="4" fill="white"/></g>');
     plot.innerHTML=parts.join('')+'<rect id="shade" width="100%" height="'+h+'" fill="#0b0c0d" opacity=".72"/><path id="slice-line" d="M0 0V'+h+'" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3"/>';
     setTime();
     drawLevels();
+    if(measuring)paintMeasure();
   }
   function drawComparison(a,b,width,height,w,h){
     const n=a.length;
@@ -357,7 +402,8 @@
     const {groups,y,w,count}=geometry;
     i=Math.max(0,Math.min(i,groups.length-1));
     updateAverages(i);
-    const [cx,o,hi,lo,close]=groups[i];
+    const [cx,o,hi,lo,close,volume]=groups[i];
+    el('mark').querySelector('.cross-price').setAttribute('d',`M${-cx} ${y(close)}h${w}`);
     const at=closingTime()-(groups.length-1-i)*count*step();
     const mark=el('mark');
     mark.setAttribute('visibility','visible');
@@ -366,14 +412,24 @@
     const label=date.format(at)+' '+clock.format(at)+' UTC · $'+usd(close)
       +(view==='bars'?'\nОткр. '+usd(o)+' · Макс. '+usd(hi)+'\nМин. '+usd(lo)+' · Закр. '+usd(close):'');
     range.value=i;range.setAttribute('aria-valuetext',label);
-    tip.textContent=label;tip.hidden=false;
-    tip.style.left=Math.max(0,Math.min(cx-tip.offsetWidth/2,w-tip.offsetWidth))+'px';
+    if(picking){tip.hidden=true;return;}
+    if(measuring){
+      tip.hidden=true;
+      if(startIndex!==null&&endIndex===null)paintMeasure(i);
+      return;
+    }
+    tip.textContent=label+'\nОбъём '+volumes.format(volume)+' '+current;
+    tip.hidden=false;
+    tip.style.left=Math.max(0,Math.min(cx>w/2?cx-tip.offsetWidth-14:cx+14,plot.clientWidth-tip.offsetWidth))+'px';
   }
   function clear(){ updateAverages(); el('mark')?.setAttribute('visibility','hidden');tip.hidden=true; }
   range.oninput=()=>inspect(+range.value);
   range.onpointermove=e=>{
     if(picking){ previewLevel(e); return; }
-    if(e.pointerType==='mouse' && geometry)inspect(Math.round(e.offsetX/geometry.w*Number(range.max)));
+    if(e.pointerType==='mouse' && geometry){
+      const part=e.offsetX/geometry.w;
+      inspect(geometry.primary?Math.round(part*geometry.n):Math.floor(part*geometry.groups.length));
+    }
   };
   range.onpointerleave=()=>{el('target-line')?.remove();clear();};
   range.onblur=clear;
@@ -388,7 +444,12 @@
     const b=e.target.closest('button');
     if(!b)return;
     for(const item of el('layouts').children)item.setAttribute('aria-pressed',item===b);
-    document.querySelector('.instruments').classList.toggle('heat',b.dataset.layout==='heat');
+    const book=b.dataset.layout==='book';
+    const side=document.querySelector('.instruments');
+    side.classList.toggle('heat',b.dataset.layout==='heat');
+    side.classList.toggle('show-book',book);
+    if(book)pause();
+    window.b2wBook.toggle(book);
   };
   versus.onchange=()=>{
     for(const b of el('modes').children)b.setAttribute('aria-pressed',!versus.value&&view===b.dataset.view);
@@ -424,7 +485,59 @@
     }
   }
   document.addEventListener('b2w:levels',e=>{levels=e.detail;drawLevels();});
+  // Indices refer to the rendered candles, including any aggregation on narrow screens.
+  let measuring=false, startIndex=null, endIndex=null, measureCount;
+  function paintMeasure(preview){
+    el('distance-box')?.remove();
+    if(measureCount!==geometry.count){stopMeasure();return;}
+    if(startIndex===null)return;
+    const {groups,y}=geometry;
+    const finish=endIndex??preview??startIndex;
+    const [x1,,,,p1]=groups[startIndex], [x2,,,,p2]=groups[finish];
+    const y1=y(p1), y2=y(p2), color=p2<p1?'var(--loss)':'var(--gain)';
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.id='distance-box';
+    g.setAttribute('color',color);
+    g.innerHTML=`<rect x="${Math.min(x1,x2)}" y="${Math.min(y1,y2)}" width="${Math.abs(x1-x2)}" height="${Math.abs(y1-y2)}" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-dasharray="4 3"/>
+      <path d="M${x1} ${y1}L${x2} ${y2}" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="${x1}" cy="${y1}" r="4" fill="currentColor" stroke="white"/>
+      <circle cx="${x2}" cy="${y2}" r="4" fill="currentColor" stroke="white"/>`;
+    plot.append(g);
+    if(endIndex===null&&finish===startIndex){
+      el('distance').textContent='Выбери вторую точку';
+      return;
+    }
+    const mins=Math.abs(finish-startIndex)*minutes()*geometry.count;
+    const duration=[mins>=1440?Math.floor(mins/1440)+' д':'',mins%1440>=60?Math.floor(mins%1440/60)+' ч':'',mins%60||!mins?mins%60+' мин':''].filter(Boolean).join(' ');
+    el('distance').textContent=pct(100*(p2/p1-1))+'   '+(p2>=p1?'+':'−')+'$'+usd(Math.abs(p2-p1))+'   ·   '+duration;
+  }
+  function stopMeasure(){
+    measuring=false;
+    startIndex=endIndex=null;
+    el('distance-box')?.remove();
+    el('measure-info').hidden=true;
+    el('ruler').setAttribute('aria-pressed','false');
+  }
+  function placePoint(index){
+    if(startIndex===null||endIndex!==null){
+      startIndex=index;
+      endIndex=null;
+    }else endIndex=index;
+    paintMeasure();
+  }
+  el('measure-stop').onclick=stopMeasure;
+  el('ruler').onclick=()=>{
+    if(measuring){stopMeasure();return;}
+    pause();stopPicking();
+    measuring=true;
+    measureCount=geometry.count;
+    el('distance').textContent='Выбери два закрытия на графике';
+    el('measure-info').hidden=false;
+    el('ruler').setAttribute('aria-pressed','true');
+    range.focus({preventScroll:true});
+  };
   function stopPicking(){
+    stopMeasure();
     picking=false;
     el('pick').setAttribute('aria-pressed','false');
     el('pick-hint').hidden=true;
@@ -461,6 +574,7 @@
   el('pick').onclick=()=>{
     if(picking){stopPicking();return;}
     pause();clear();
+    stopMeasure();
     picking=true;
     el('pick').setAttribute('aria-pressed','true');
     el('pick-hint').hidden=false;
@@ -468,6 +582,10 @@
     range.focus({preventScroll:true});
   };
   range.addEventListener('click',e=>{
+    if(measuring){
+      const point=Math.floor((e.clientX-range.getBoundingClientRect().left)/geometry.w*geometry.groups.length);
+      placePoint(Math.min(+range.max,Math.max(0,point)));
+    }
     if(picking&&!geometry.primary)quick('alert',priceAt(e));
   });
   range.addEventListener('contextmenu',e=>{
@@ -475,6 +593,7 @@
     e.preventDefault();quick('alert',priceAt(e));
   });
   range.addEventListener('keydown',e=>{
+    if(measuring&&e.key==='Enter'){e.preventDefault();placePoint(+range.value);}
     if(picking&&e.key==='Enter'){
       e.preventDefault();quick('alert',geometry.groups[+range.value][4]);
     }
@@ -482,6 +601,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape')stopPicking();});
   document.addEventListener('b2w:search',e=>{
     if(!symbols.includes(e.detail))return;
+    if(gridOn)setGrid(false);
     pause();select(e.detail);
     el('overview').scrollIntoView();
   });
@@ -495,6 +615,82 @@
     if(group==='ranges'){status.textContent='';days=+b.dataset.days;list();select(current);}
     else {versus.value='';view=b.dataset.view;select(current);}
   };
+  const gridButton=el('grid-view'), tiles=el('tiles');
+  let gridOn=false, panels=[];
+  function inspectTiles(index){
+    const time=closingTime()-(+timeline.max-index-1)*step();
+    el('matrix-time').textContent=date.format(time)+' '+clock.format(time)+' UTC';
+    for(const panel of panels){
+      const {bars,values,button,point,amount,change}=panel;
+      amount.textContent='$'+usd(bars[index][3]);
+      change.textContent=pct(values[index]);
+      button.className=values[index]<0?'down':'up';
+      point.setAttribute('transform','translate('+panel.x(index)+' 0)');
+      point.lastElementChild.setAttribute('cy',panel.y(values[index]));
+    }
+  }
+  function drawTiles(){
+    const items=symbols.map(s=>{
+      const bars=series(s);
+      return {s,bars,values:bars.map(row=>100*(row[3]/bars[0][0]-1))};
+    });
+    const all=items.flatMap(item=>item.values);
+    const high=Math.max(0,...all), low=Math.min(0,...all);
+    const y=v=>6+(high-v)*118/(high-low||1);
+    panels=items.map(({s,bars,values})=>{
+      const x=i=>3+i*294/(values.length-1);
+      const button=document.createElement('button');
+      button.type='button';
+      button.title='Открыть '+coins[s][0];
+      const d='M'+values.map((v,i)=>x(i).toFixed(2)+' '+y(v).toFixed(2)).join('L');
+      button.innerHTML=`<span class="tile-title">${icon(s)}${s}<small>${coins[s][0]===s?'':coins[s][0]}</small></span>
+        <span class="tile-values"><strong></strong><b></b></span>
+        <svg class="tile-chart" aria-hidden="true" viewBox="0 0 300 130" preserveAspectRatio="none">
+          <path d="M0 ${y(0)}H300" stroke="#525d6b" stroke-dasharray="4 4"/>
+          <path d="${d}V${y(0)}H3Z" fill="currentColor" opacity=".11"/>
+          <path d="${d}" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none" stroke-linejoin="round"/>
+          <g><path d="M0 0V130" stroke="#aab4be" stroke-dasharray="3 3"/><circle r="3" fill="white"/></g>
+        </svg>`;
+      const svg=button.querySelector('.tile-chart');
+      button.onpointermove=e=>{
+        if(e.pointerType!=='mouse'||timer)return;
+        const box=svg.getBoundingClientRect();
+        const fraction=((e.clientX-box.left)/box.width*300-3)/294;
+        inspectTiles(Math.round(Math.min(1,Math.max(0,fraction))*(bars.length-1)));
+      };
+      button.onpointerleave=()=>inspectTiles(+timeline.value-1);
+      button.onclick=()=>{
+        versus.value='';
+        for(const b of el('modes').children)b.setAttribute('aria-pressed',view===b.dataset.view);
+        setGrid(false);
+        select(s);
+        el('overview').scrollIntoView();
+        el('choose-pair').focus({preventScroll:true});
+      };
+      return {x,y,bars,values,button,point:svg.querySelector('g'),amount:button.querySelector('strong'),change:button.querySelector('b')};
+    });
+    tiles.replaceChildren(...panels.map(panel=>panel.button));
+    el('interval').textContent='Kraken · общая шкала в % · шаг '+(days===1?'5 мин':'1 ч');
+    inspectTiles(+timeline.value-1);
+  }
+  function setGrid(on){
+    pause();stopPicking();
+    if(on&&document.body.classList.contains('wide'))el('focus-view').click();
+    gridOn=on;
+    document.querySelector('.terminal').classList.toggle('matrix-mode',on);
+    el('matrix').hidden=!on;
+    gridButton.setAttribute('aria-pressed',on);
+    gridButton.title=on?'Вернуть график':'Восемь графиков';
+    if(on)drawTiles();
+    else draw();
+    el('overview').scrollIntoView();
+  }
+  gridButton.hidden=false;
+  gridButton.onclick=()=>setGrid(!gridOn);
+  el('focus-view').addEventListener('click',()=>{if(gridOn)setGrid(false);});
+  document.addEventListener('keydown',e=>{
+    if(gridOn&&e.key==='Escape'&&!document.querySelector('dialog[open]'))setGrid(false);
+  });
   list();select(current);
   new ResizeObserver(draw).observe(plot);
 })();

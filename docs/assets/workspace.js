@@ -61,7 +61,10 @@
   input.oninput=results;
   finder.onkeydown=e=>{
     const buttons=[input,...el('matches').querySelectorAll('button')];
-    if(e.key==='Enter'&&e.target===input)buttons[1]?.click();
+    if(e.key==='Enter'&&e.target===input){
+      e.preventDefault();
+      buttons[1]?.click();
+    }
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
       e.preventDefault();
       const shift=e.key==='ArrowDown'?1:-1;
