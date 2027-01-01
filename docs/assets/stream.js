@@ -46,10 +46,10 @@
     };
   }
 
-  function market(symbols,minutes,render,report,tape){
+  function market(symbols,minutes,render,report){
     const step=minutes*60000, count=minutes===5?288:672;
     const series=new Map(symbols.map(s=>[s,new Map()]));
-    const received=new Set(), trades=new Map();
+    const received=new Set();
     const pairs=symbols.map(s=>s+'/USD');
     let stopped=false, ready=false, dirty=false, retry, controller, loading=false, lastEnd=0;
     function publish(){
@@ -112,19 +112,8 @@
       }
     }
     const close=connect([
-      {channel:'ohlc',interval:minutes,symbol:pairs,snapshot:true},
-      {channel:'trade',symbol:pairs,snapshot:true}
+      {channel:'ohlc',interval:minutes,symbol:pairs,snapshot:true}
     ],msg=>{
-      if(msg.channel==='trade'){
-        for(const tick of msg.data){
-          const s=tick.symbol.split('/')[0];
-          if(!series.has(s)||!(tick.qty>0&&tick.price>0)||!Number.isFinite(Date.parse(tick.timestamp)))continue;
-          const rows=trades.get(s)||[];
-          rows.unshift(tick);
-          trades.set(s,rows.slice(0,5));
-        }
-        return;
-      }
       if(msg.channel!=='ohlc')return;
       for(const row of msg.data){
         const s=row.symbol.split('/')[0],at=Date.parse(row.interval_begin);
@@ -139,7 +128,6 @@
     },()=>{
       const hadStream=received.size>0;
       received.clear();
-      trades.clear();
       if(!hadStream&&ready)return;
       ready=false;
       report('Переподключение');
@@ -147,7 +135,6 @@
       retry=setTimeout(history,1800);
     });
     const timer=setInterval(()=>{
-      tape(trades);
       if(!ready)return;
       const now=Date.now();
       if(lastEnd&&now>=lastEnd){
@@ -171,5 +158,31 @@
       clearInterval(timer);
     };
   }
-  window.krakenStream={connect,market};
+  // The trade subscription survives chart changes and replay. Snapshots provide
+  // a baseline only. Deliver every new print, including equal-millisecond trades.
+  function trades(symbols,onBatch,onReset){
+    const pairs=symbols.map(s=>s+'/USD');
+    const seen=new Map();
+    return connect([{channel:'trade',symbol:pairs,snapshot:true}],msg=>{
+      if(msg.channel!=='trade')return;
+      const snapshot=msg.type==='snapshot';
+      const batch=[];
+      for(const row of msg.data){
+        const {symbol,price,qty,trade_id:id,timestamp,side}=row;
+        const at=Date.parse(timestamp);
+        if(!pairs.includes(symbol)||!Number.isSafeInteger(id)||id<0||
+          !Number.isFinite(price)||price<=0||price>1e12||!Number.isFinite(qty)||qty<=0||
+          !Number.isFinite(at)||!['buy','sell'].includes(side))throw Error('Invalid trade');
+        batch.push({symbol:symbol.split('/')[0],price,qty,trade_id:id,timestamp,at,side});
+      }
+      batch.sort((a,b)=>a.trade_id-b.trade_id);
+      const accepted=batch.filter(t=>{
+        if((seen.get(t.symbol)??-1)>=t.trade_id)return false;
+        seen.set(t.symbol,t.trade_id);
+        return true;
+      });
+      if(accepted.length)onBatch(accepted,snapshot);
+    },()=>{seen.clear();onReset();});
+  }
+  window.krakenStream={connect,market,trades};
 })();

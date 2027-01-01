@@ -7,8 +7,9 @@
   const sections=links.map(a=>document.querySelector(a.hash));
   let active='',receiptTimer;
   function scrollState(){
-    const here=sections.findLast(s=>s.getBoundingClientRect().top<=110)||sections[0];
-    const id=here.getBoundingClientRect().bottom>90?here.id:'more';
+    const edge=el('top').getBoundingClientRect().bottom+36;
+    const here=sections.findLast(s=>s.getBoundingClientRect().top<=edge)||sections[0];
+    const id=here.getBoundingClientRect().bottom>edge-16?here.id:'more';
     if(active===id)return;
     active=id;
     for(const a of links){
@@ -119,7 +120,7 @@
       };
       suggest(level??price);
       for(const button of shifts.children)button.onclick=()=>suggest(price*(1+Number(button.dataset.shift)/100));
-      el('quick-note').textContent='Уровень выбран по графику Kraken. Сигнал проверяется при обновлении CoinGecko в открытой вкладке. Первая цена задаёт точку отсчёта.';
+      el('quick-note').textContent='В эфире алерт проверяется по новым сделкам Kraken в открытой вкладке. Перемотка графика на него не влияет.';
     }else{
       el('local-quantity').value=position?.quantity??'';
       el('local-cost').value=position?.cost??'';
@@ -145,21 +146,4 @@
     const field=el(alert?'local-alert-threshold':'local-quantity');
     field.focus();field.select();
   });
-  const refresh=el('market-refresh'), status=el('market-status');
-  const buttons=document.querySelectorAll('[data-quote-refresh]');
-  function mirror(){
-    for(const button of buttons){
-      button.disabled=refresh.disabled;
-      if(button.dataset.used)button.parentElement.querySelector('[data-quote-copy]').textContent=status.textContent;
-    }
-  }
-  for(const button of buttons)button.onclick=()=>{
-    button.dataset.used='true';
-    refresh.click();
-    mirror();
-  };
-  const observer=new MutationObserver(mirror);
-  observer.observe(status,{childList:true,subtree:true,characterData:true});
-  observer.observe(refresh,{attributes:true,attributeFilter:['disabled']});
-  mirror();
 })();

@@ -1,0 +1,137 @@
+/* Portfolio and price alerts share the same live-data language as the chart. */
+.local-portfolio { margin:0; border-bottom:0; padding:2rem 0; }
+.account-heading,.price-source,.alert-counter,#equity>div:not(#equity-view) { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.account-heading,#equity>div:not(#equity-view) { justify-content:space-between; }
+.account-heading h2 { font-size:clamp(1.6rem,2.4vw,2.7rem); font-weight:520; }
+.price-source { font:600 .76rem var(--mono); color:var(--muted); }
+.price-source span::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:9px; background:currentColor; vertical-align:1px; }
+.price-source [data-online=true] { color:var(--gain); }
+.price-source button { color:var(--lime); font:440 .84rem var(--b2w-interface); border:0; padding:6px; background:none; }
+#local-portfolio .lead { font-size:.86rem; color:var(--muted); margin:.5rem 0 0; max-width:none; }
+.account-overview { display:grid; grid-template-columns:1.26fr 1fr; border-block:1px solid var(--line); margin:1.25rem 0 .7rem; }
+#local-portfolio .portfolio-totals,#local-portfolio .allocation-panel { background:none; border:none; margin:0; border-radius:0; padding:1.3rem 0; }
+#local-portfolio .portfolio-totals { grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.4rem .8rem; padding-right:var(--gutter); }
+#local-portfolio .portfolio-totals>div { padding:0; background:none; }
+#local-portfolio .portfolio-totals .kicker { font:390 .8rem var(--b2w-interface); letter-spacing:0; text-transform:none; color:var(--muted); }
+#local-portfolio .portfolio-totals output { font:600 clamp(.93rem,1.28vw,1.45rem) var(--mono); letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+#local-portfolio .portfolio-totals #local-total { font:500 clamp(2.1rem,3.8vw,4.4rem)/1.07 var(--b2w-interface); letter-spacing:-.055em; font-variant-numeric:tabular-nums; }
+.balance-main { grid-column:1/-1; }
+#equity { padding-top:.7rem; color:var(--gain); }
+#equity[data-trend=down],#local-return[data-sign=negative] { color:var(--loss); }
+#local-return[data-sign=positive] { color:var(--gain); }
+#equity>div:not(#equity-view) { font:600 .69rem var(--mono); color:var(--muted); }
+#equity>div:first-child:not(#equity-view) { justify-content:start; }
+#equity>div span { font:390 .78rem var(--b2w-interface); }
+#session-return { color:var(--gain); }
+[data-trend=down] #session-return { color:var(--loss); }
+#equity-plot { width:100%; display:block; height:104px; background:repeating-linear-gradient(0deg,#22272e 0 1px,transparent 1px 33.333%); margin:6px 0; }
+#local-portfolio .allocation-panel { grid-template-columns:1fr; align-content:center; padding-left:var(--gutter); border-left:1px solid var(--line); gap:1rem; }
+#allocation-heading { font-size:1.2rem; font-weight:500; margin:0; }
+#allocation-note { margin:.3rem 0 0; }
+#allocation-data:not([hidden]) { gap:1.3rem; grid-template-columns:minmax(88px,30%) minmax(0,1fr); }
+.holding-ring { width:100%; height:auto; aspect-ratio:1; }
+#ring-count { font:500 1.65rem var(--b2w-interface); }
+#allocation-legend li { display:grid; grid-template-columns:9px 3rem 1fr auto; font:600 .78rem var(--mono); padding:.58rem 0; }
+#allocation-legend li strong { font:480 .86rem var(--b2w-interface); }
+#allocation-legend li span:nth-child(3) { text-align:right; }
+#allocation-legend .allocation-ratio { color:var(--muted); width:4.2rem; }
+.local-portfolio .note { font-size:.8rem; color:var(--muted); }
+.local-portfolio .portfolio-form { margin-top:1.4rem; gap:.9rem; }
+.local-portfolio .portfolio-form label { color:#b8c2cd; font-size:.8rem; gap:7px; }
+.local-portfolio .portfolio-form input,.local-portfolio .portfolio-form select { background:#11151a; font-size:.92rem; color:#f0f3f5; padding:0 12px; }
+.local-portfolio .portfolio-form .primary { font:520 .91rem var(--b2w-interface); padding-inline:1.6rem; }
+.local-portfolio .market-table { font-size:.83rem; }
+.local-portfolio .market-table :is(td,th) { text-align:right; padding:.82rem .65rem; }
+.local-portfolio .market-table tr>:first-child { text-align:left; padding-left:0; }
+.local-portfolio .market-table th[scope=row] { font-weight:510; }
+.local-portfolio .market-table .portfolio-remove { font:400 .78rem var(--b2w-interface); background:none; border-color:#363d45; border-radius:6px; min-height:34px; }
+.local-portfolio .market-table .portfolio-remove:hover { color:var(--lime); border-color:currentColor; }
+.local-portfolio .market-table .portfolio-remove:last-child:hover { color:var(--loss); }
+.local-portfolio td:last-child:not([colspan]) { text-align:right; justify-content:flex-end; padding-right:0; }
+#local-alert-rows td:nth-child(5) { color:var(--muted); font:390 .79rem var(--b2w-interface); }
+#local-alert-rows tr[data-state=watch] td:nth-child(5) { color:var(--gain); }
+#local-alert-rows tr[data-state=hit] td:nth-child(5) { color:#ffca78; }
+.alert-counter { margin-top:1rem; font:600 .77rem var(--mono); color:var(--muted); border-block:1px solid var(--line); padding:.9rem 0; }
+#watch-count { color:var(--gain); }
+#nearest { margin-left:auto; color:var(--ink); }
+#rail a[data-hits]:not([data-hits=""])::before { content:attr(data-hits); position:absolute; top:4px; right:14%; padding:2px 5px; background:#ffbe65; color:#15100b; font:600 .65rem var(--mono); border-radius:9px; }
+#trigger-notice:not([hidden]) { position:fixed; right:1.4rem; bottom:5.7rem; z-index:20; padding:1rem; background:#191e23; border:1px solid #444d58; border-left:3px solid #ffbe65; border-radius:7px; box-shadow:0 6px 25px #0006; color:white; max-width:min(390px,90vw); font:600 .83rem/1.5 var(--mono); text-decoration:none; }
+#trigger-notice::before { content:"Сработал алерт ↗"; font:480 .87rem var(--b2w-interface); display:block; color:#ffbe65; margin-bottom:5px; }
+@media(max-width:1180px){
+  .local-portfolio .market-table { font-size:.75rem; }
+  .local-portfolio .market-table :is(td,th) { padding-inline:.35rem; }
+  .account-overview { grid-template-columns:1.1fr 1fr; }
+  #allocation-data:not([hidden]) { gap:.8rem; }
+  #allocation-legend li { font-size:.71rem; gap:.3rem; }
+}
+@media(max-width:970px){
+  .account-overview { grid-template-columns:1fr; }
+  #local-portfolio .portfolio-totals { padding-right:0; }
+  #local-portfolio .allocation-panel { border:0; border-top:1px solid var(--line); padding-left:0; }
+  #allocation-data:not([hidden]) { grid-template-columns:minmax(92px,18%) 1fr; gap:1.3rem; }
+  #allocation-legend li { font-size:.82rem; }
+}
+@media(max-width:840px){
+  .account-heading { gap:.6rem; }
+  .local-portfolio .portfolio-form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+  .local-portfolio .portfolio-form input,.local-portfolio .portfolio-form select { font-size:1rem; }
+  .local-portfolio .portfolio-form .primary { padding:0 .4rem; font-size:.82rem; }
+  .local-portfolio .market-table { min-width:0; display:block; }
+  .local-portfolio .market-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .local-portfolio .market-table tbody { display:block; }
+  .local-portfolio .market-table tr { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--line); gap:10px 12px; padding:14px 0; }
+  .local-portfolio .market-table tr>*:first-child:not([colspan]) { background:none; border:0; position:static; }
+  .local-portfolio .market-table tr>:is(th,td) { text-align:left; padding:0; border:0; font-size:.81rem; overflow-wrap:anywhere; }
+  .local-portfolio .market-table tr>:first-child { grid-column:1/-1; font-size:1.04rem; }
+  .local-portfolio .market-table tr>td:last-child:not([colspan]) { grid-area:1/1/2/-1; justify-self:end; }
+  .local-portfolio .market-table tr>th { grid-row:1; align-self:center; justify-self:start; }
+  .local-portfolio .market-table tr>td:nth-child(6) { grid-column:1/-1; }
+  .local-portfolio .market-table tr>td[data-label]::before { display:block; content:attr(data-label); font:390 .71rem var(--b2w-interface); color:var(--muted); margin-bottom:3px; }
+  .local-portfolio .market-table .portfolio-remove { font-size:.71rem; padding:.3rem .46rem; }
+  #nearest { margin:0; }
+}
+@media(max-width:550px){
+  .local-portfolio { padding:1.3rem 0; }
+  #local-portfolio .portfolio-totals { gap:1rem .5rem; }
+  #local-portfolio .portfolio-totals .kicker { font-size:.68rem; }
+  #local-portfolio .portfolio-totals output { font-size:clamp(.75rem,3.35vw,.92rem); }
+  #equity-plot { height:76px; }
+  #allocation-data:not([hidden]) { gap:.8rem; grid-template-columns:80px minmax(0,1fr); }
+  #ring-count { font-size:1.2rem; }
+  #ring-count::after { font-size:.61rem; }
+  #allocation-legend li { font-size:.7rem; grid-template-columns:8px 2.6rem 1fr auto; }
+  #allocation-legend .allocation-ratio { font-size:.65rem; width:auto; }
+  #allocation-legend li strong { font-size:.74rem; }
+  .price-source { font-size:.68rem; }
+  .alert-counter { gap:.5rem .85rem; }
+}
+
+#local-portfolio .portfolio-totals>div:first-child { background:transparent; }
+#equity>div:first-child { gap:.45rem; }
+#equity button { background:none; border:0; border-radius:5px; padding:5px 9px; color:var(--muted); font:430 .74rem var(--b2w-interface); cursor:pointer; }
+#equity button[aria-pressed=true] { color:white; background:#282e36; }
+#equity button:not(:disabled):hover { color:var(--lime); }
+#equity #equity-hint { margin-left:auto; font-size:.72rem; }
+#local-portfolio:has(#local-portfolio-rows tr[data-id]) .lead { display:none; }
+@media(max-width:410px) { #equity #equity-hint { display:none; } }
+
+#equity-view { position:relative; cursor:crosshair; }
+#equity-view:has(#equity-readout:not([hidden]))::before { content:''; pointer-events:none; position:absolute; inset:0 auto 0 var(--probe); border-left:1px dashed #8895a4; }
+#local-portfolio #equity-readout { position:absolute; top:0; pointer-events:none; font:600 .72rem var(--mono); color:white; background:#141a21; padding:.35rem .5rem; border:1px solid #434c55; border-radius:4px; white-space:nowrap; }
+#local-portfolio #equity-readout[hidden] { display:none; }
+.position-link { display:inline-flex; align-items:center; gap:9px; color:var(--ink); border:0; padding:0; background:none; font:inherit; }
+.position-link svg { width:25px; }
+.position-link:hover { color:var(--lime); }
+#rule-presets:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:.2rem 0 .45rem; }
+#rule-current { color:#c7cfd9; font:600 .78rem var(--mono); margin-right:.6rem; }
+#rule-presets button { border:1px solid #303942; border-radius:5px; background:#12171c; color:var(--gain); font:600 .75rem var(--mono); min-height:32px; padding:0 .68rem; }
+#rule-presets button[data-pct^="-"] { color:var(--loss); }
+#rule-presets button:hover { border-color:currentColor; }
+@media(max-width:520px){
+  #rule-current { flex-basis:100%; margin-bottom:.3rem; }
+  #rule-presets button { flex:1; }
+  .position-link svg { width:20px; }
+  .position-link { gap:5px; }
+  #local-portfolio .portfolio-totals .kicker { min-height:1.75rem; }
+  #local-portfolio .balance-main .kicker { min-height:0; }
+}

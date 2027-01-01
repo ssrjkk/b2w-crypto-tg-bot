@@ -771,16 +771,32 @@
       return item;
     }));
   }
+  const tapeRows=new Map();
+  document.addEventListener('b2w:prints',e=>{
+    if(!e.detail){
+      tapeRows.clear();strip.hidden=true;lastTape='';
+      return;
+    }
+    for(const tick of e.detail){
+      const rows=tapeRows.get(tick.symbol)??[];
+      rows.unshift(tick);
+      tapeRows.set(tick.symbol,rows.slice(0,5));
+    }
+  });
+  setInterval(()=>{if(live)showTrades(tapeRows);},350);
   function startFeed(){
     stopFeed?.();
     latest=null;problem='';strip.hidden=true;lastTape='';
     streamStatus();
     stopFeed=window.krakenStream.market(symbols,minutes(),packet=>{
-      problem='';latest=packet;applyLatest();streamStatus();
-    },message=>{problem=message;streamStatus();},showTrades);
+      problem='';latest=packet;
+      document.dispatchEvent(new CustomEvent('b2w:history',{detail:{packet,step:step()}}));
+      applyLatest();streamStatus();
+    },message=>{problem=message;streamStatus();});
   }
   function toggleLive(on){
     live=on;
+    document.dispatchEvent(new CustomEvent("b2w:stream",{detail:on}));
     pause();stopPicking();
     stream.setAttribute('aria-pressed',String(on));
     stream.title=on?'Остановить поток Kraken':'Подключить поток Kraken';

@@ -175,8 +175,8 @@ def check(browser, url, width):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if target := os.getenv("B2W_TEST_SCREENSHOTS"):
         page.screenshot(path=Path(target) / f"b2w-editorial-{width}.png", full_page=True)
-    assert page.locator(".object-cutout").count() == 4
-    for section in (".converter", "#local-alert-title", "#workspace-title", "#pilot-title"):
+    assert page.locator(".object-cutout").count() == 3
+    for section in (".converter", "#workspace-title", "#pilot-title"):
         cutout = page.locator(f"{section} .object-cutout")
         cutout.scroll_into_view_if_needed()
         expect(cutout).to_be_visible()
@@ -809,6 +809,83 @@ def check_chart_actions(browser, url, width):
     context.close()
 
 
+def check_live_positions(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 860})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("https://api.kraken.com/**", lambda route: route.abort())
+    page.add_init_script("""
+        window.WebSocket=class {
+          constructor(){setTimeout(()=>this.onopen(),0);}
+          close(){this.closed=true;}
+          send(raw){
+            if(JSON.parse(raw).params.channel!=='trade')return;
+            window.tradeSocket=this;
+            window.sendTrades=(prices,first,type='update')=>this.onmessage({data:JSON.stringify({
+              channel:'trade',type,data:prices.map((price,i)=>({
+                symbol:'BTC/USD',trade_id:first+i,timestamp:new Date(Date.now()).toISOString(),
+                price,qty:0.1,side:'buy'
+              }))
+            })});
+          }
+        };
+    """)
+    page.goto(url)
+    page.locator("#local-quantity").fill("2")
+    page.locator("#local-cost").fill("80")
+    page.locator("#local-save").click()
+    page.locator("#local-alert-threshold").fill("105")
+    page.locator("#local-alert-add").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
+    page.locator("#stream").click()
+    page.wait_for_function("() => !!window.sendTrades")
+    page.evaluate("sendTrades([91,107,100],1,'snapshot')")
+    expect(page.locator("#local-total")).to_contain_text("200")
+    expect(page.locator("#local-pnl")).to_contain_text("40")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.locator('#rule-presets [data-pct="-5"]').click()
+    expect(page.locator("#local-alert-threshold")).to_have_value("95")
+    expect(page.locator("#local-alert-direction")).to_have_value("below")
+    page.evaluate("""() => {
+        const bars = Array.from({length:288},()=>[80,90,70,80,2]);
+        document.dispatchEvent(new CustomEvent('b2w:history',{detail:{step:300000,
+            packet:{seen:Date.now(),end:Date.now(),result:{BTC:bars}}}}));
+    }""")
+    expect(page.locator("#session-return")).to_have_text("+25%")
+    page.locator("#equity-session").click()
+    expect(page.locator("#session-return")).to_have_text("0%")
+    page.locator("#equity-day").click()
+    page.locator("#equity-plot").hover()
+    expect(page.locator("#equity-readout")).to_be_visible()
+    page.locator("#timeline").press("Home")
+    page.locator('[data-days="7"]').click()
+    assert not page.evaluate("tradeSocket.closed")
+    page.locator("#timeline").press("Home")
+    page.evaluate("sendTrades([108,99],4)")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    expect(page.locator("#trigger-notice")).to_contain_text("108")
+    expect(page.locator("#local-total")).to_contain_text("198")
+    expect(page.locator("#local-return")).to_contain_text("23,75%")
+    page.get_by_role("button", name="Повторить BTC").click()
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.evaluate("sendTrades([111],4)")
+    page.evaluate("window.dispatchEvent(new Event('offline'))")
+    expect(page.locator("#local-total")).to_have_text("—")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает наблюдения")
+    page.evaluate("window.sendTrades=null;window.dispatchEvent(new Event('online'))")
+    page.wait_for_function("() => !!window.sendTrades")
+    page.evaluate("sendTrades([112],8,'snapshot')")
+    expect(page.locator("#local-total")).to_contain_text("224")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Ожидает пересечения")
+    page.evaluate("sendTrades([102,105],9)")
+    expect(page.locator("#local-alert-rows")).to_contain_text("Сработало")
+    expect(page.locator("#trigger-notice")).to_contain_text("105")
+    page.locator("#stream").click()
+    expect(page.locator("#local-total")).to_have_text("—")
+    assert not errors, errors
+    page.close()
+
+
 def check_stream(browser, url):
     context = browser.new_context(viewport={"width": 390, "height": 840})
     page = context.new_page()
@@ -980,6 +1057,7 @@ def main():
                         check(browser, url, width)
                     check_chart_actions(browser, url, 390)
                     check_chart_actions(browser, url, 1440)
+                    check_live_positions(browser, url)
                     check_stream(browser, url)
                     check_order_book(browser, url)
                     check_board_feed(browser, url)
